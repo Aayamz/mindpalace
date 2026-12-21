@@ -1,35 +1,45 @@
-# Aayam Command Center — React (SX stack)
+# Aayam MindPalace v3
 
-React 19 + TypeScript + Vite, Tailwind CSS v4, shadcn-style UI on Radix
-(dialog, checkbox, progress, separator, label, slot), Lucide icons,
-Instrument Sans Variable + JetBrains Mono Variable (Fontsource), cmdk
-command menu (⌘K), sonner toasts, @number-flow/react animated numbers,
-cva + clsx + tailwind-merge. Same stack as Aayamz/Techademy-SX.
+React 19 + TypeScript + Vite, Tailwind CSS v4, Radix UI (`dialog`, `context-menu`, `checkbox`, `progress`, `separator`, `label`, `slot`), `vaul` slide-over drawers, Lucide icons, Instrument Sans Variable + JetBrains Mono Variable, `cmdk` (`⌘K`), `sonner` toasts, and `@number-flow/react`.
 
-Data: seed in `src/lib/data.ts`, edits save to localStorage
-(`aayam-command-center-v2`, same key as static version), Export/Import JSON.
+Data seeds from `src/lib/data.ts`, migrates automatically from `aayam-command-center-v2`, and persists locally under `aayam-mindpalace-v3`.
 
-Run: `npm install && npm run dev` (127.0.0.1:4174)
-Build: `npm run build` → `dist/`. Deploy to Vercel only when Aayam says.
-Talk-to-Jarvis is a queue + copy; live replies need backend + API key.
+## Local Development
 
-## v2 functionality (22 Dec 2026, localhost only, not deployed)
-- Unified memory panel + packet export/import + bridge sync. See docs/UNIFIED-MEMORY-AND-ROUTES.md
-- Agent routes: Jarvis / Antigravity / opencode, presence check, queue, poll replies.
-  Local bridge: `BRIDGE_TOKEN=secret node bridge/server.mjs` on Aayam's system.
-- Interactive neural sphere: drag rotate, scroll zoom, click node/branch, sphere/helix/orbit shapes, inspector.
-- UX: status strip, agent switcher in header, operator-question layout.
+```bash
+npm install
+npm run dev       # http://127.0.0.1:4174
+npm run build     # tsc --noEmit && vite build
+```
 
-## Editing (Antigravity / opencode / Jarvis)
-Clone this repo, `npm install`, `npm run dev`, edit on localhost first.
-Push to GitHub when done; deploy to Vercel (aayam-command-center, SSO locked)
-only when Aayam says push. Never commit token.txt, tunnel-url.txt, .env.
+Push to GitHub and deploy to Vercel only after previewing on `localhost` and confirming. Never commit `token.txt`, `tunnel-url.txt`, or `.env`.
 
-## Bridge + dashboard sync
-Bridge lives in `bridge/` (server.mjs + tunnel.mjs). On Aayam's PC run
-start-with-tunnel from the bridge package, paste the printed
-https://….tunnelmole.net URL as the shared endpoint in the dashboard Talk
-panel, plus token from token.txt, then Presence → Sync to bridge.
-Antigravity/opencode: paste watcher prompt, read bridge memory first,
-export instincts/current work to bridge memory so dashboard populates.
-See docs/UNIFIED-MEMORY-AND-ROUTES.md for APIs.
+## Architecture (v3)
+
+- **UI System (`Techademy-SX` pattern):** Persistent `AppShell` sidebar + mobile `vaul` drawer, 6 dedicated views (`Overview`, `Mind Sphere`, `Unified Memory`, `Pipeline & Approvals`, `Prospects`, `Agent Talk`), right-click `EntityContextMenu`, slide-over `EntityDrawer`, `spotlight-card` KPI strip, and `beam-card` approval-gated cards.
+- **Mind Sphere 2.0 (`src/components/NeuronSphere.tsx` + `src/lib/graph.ts`):** Clustered neural canvas with `clusters | sphere | helix | orbit` morphing, semantic cross-links, gold signal pulses, collision-culled labels, and click-to-open drawers.
+- **Cloud Hub (`hub/`):** Cloudflare Worker + D1 database providing a stable HTTPS endpoint (eliminating `tunnelmole` URLs) with SHA-256 timing-safe Bearer auth, LWW memory sync, exact-word approvals, agent heartbeats, and a `MUSE_WEBHOOK_URL` adapter slot.
+- **Local Bridge Worker (`bridge/worker.mjs`):** Outbound Node daemon that syncs local ECC `.ecc/memory/project` Markdown files, posts heartbeats, and polls queued messages without exposing your PC.
+- **Local Fallback (`bridge/server.mjs`):** Zero-dependency atomic local HTTP bridge (`http://127.0.0.1:8790`) for offline/local-only previews.
+
+## Deploying the Cloudflare Hub (`hub/`)
+
+```bash
+cd hub
+npx wrangler d1 create mindpalace-hub
+# Paste the returned database_id into hub/wrangler.jsonc
+npx wrangler d1 execute mindpalace-hub --remote --file=schema.sql
+npx wrangler secret put HUB_TOKEN
+# Optional: npx wrangler secret put MUSE_WEBHOOK_URL
+npx wrangler deploy
+```
+
+## Migrating Legacy Bridge Data
+
+```bash
+HUB_URL=https://mindpalace-hub.<subdomain>.workers.dev \
+HUB_TOKEN=<your-token> \
+node bridge/migrate-from-json.mjs c:/Users/Admin/Downloads/aayam-bridge/data.json
+```
+
+See `docs/UNIFIED-MEMORY-AND-ROUTES.md` for full API and memory contract details.

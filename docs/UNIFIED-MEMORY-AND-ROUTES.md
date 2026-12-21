@@ -1,56 +1,54 @@
-# Unified memory + agent routes — plan (ECC method)
+# Unified Memory, Cloud Hub & Agent Routes (v3)
 
-ECC skills applied: api-design (versioned plural routes, explicit errors),
-dashboard-builder (operator questions first), design-system (SX tokens),
-security-review (token, localhost bind, no secrets in client), verification-loop.
-Continuous-learning-v2 adapted: atomic entries, confidence, project scope —
-hooks NOT enabled (conflicts with Muse memory + approval rule).
+## 1. Conflict-Safe Unified Memory
 
-## Memory model
-One packet format everywhere. Muse memory stays source of truth for
-decisions; ECC local (opencode/Antigravity) contributes instincts; command
-center holds operational state; Sellbird holds pipeline. Sync = packet
-export/import or bridge API merge by entry id, newest wins, approval
-before anything is shared outward.
+Every memory entry uses ISO-8601 `updatedAt` timestamps and `deletedAt` soft-delete tombstones so concurrent edits across **Muse**, **Antigravity**, **opencode (ECC)**, and **MindPalace** merge deterministically via Last-Write-Wins (`mergeMemoryEntries` in `src/lib/store.ts` and `/api/v1/memory/sync` in `hub/src/index.ts`).
 
-Entry: { id, source, scope: global|project|selling|video|code, text,
-confidence 0–1, updatedAt }
+### Schema (`MemoryEntry`)
+```ts
+{
+  id: string
+  source: string           // 'Muse' | 'ECC' | 'Antigravity' | 'Sellbird' | 'command-center'
+  scope: 'global' | 'project' | 'selling' | 'video' | 'code'
+  text: string
+  confidence: number       // 0..1
+  status: 'active' | 'superseded' | 'archived'
+  trust: 'unreviewed' | 'verified'
+  supersededBy?: string | null
+  updatedAt: string        // ISO-8601
+  deletedAt?: string | null
+}
+```
 
-File contract: `memory-packet.json` = { entries: [...], exportedAt }.
-Drop it in a shared folder / git repo both systems read, or POST it to
-the bridge. Promotion rule (ECC): seen in 2+ projects → global.
+### Muse (Jarvis) Workflow
+- **Today (`copy-packet`):** Click **Copy for Muse** in `Unified Memory` or `Agent Talk` to copy a formatted Markdown packet of active decisions, rules, and pending approvals. Paste replies back into the Jarvis thread.
+- **Future (`webhook`):** Setting `MUSE_WEBHOOK_URL` as a Cloudflare Worker secret automatically enables `/api/v1/muse/dispatch` and switches the UI badge from `copy packet` to `online`.
 
-## Routes
-Local bridge on Aayam's system (bridge/server.mjs, zero deps):
-- GET  /health
-- POST /api/v1/messages            queue for jarvis|antigravity|opencode
-- GET  /api/v1/messages?agent=X    agent polls when system is open
-- POST /api/v1/messages/:id/reply  agent writes reply back
-- GET  /api/v1/memory
-- POST /api/v1/memory/sync
+## 2. Exact-Word Approval Lock
+Nothing goes out under Aayam's name without exact-word sign-off:
+- Editing draft wording automatically resets `status` to `pending`.
+- Tasks linked to a `pending` `ApprovalItem` cannot be dragged or moved to `Done` (`moveTaskColumn` enforces this in `src/context/app-context.tsx`).
+- `markApprovalSent` is blocked unless `status === 'approved'`.
 
-Dashboard sends to the configured endpoint; unreachable = stays queued
-locally with honest status, copy fallback. Jarvis route today = queue +
-copy into Muse (live reply needs Muse backend/API — not faked).
-Antigravity/opencode route = bridge poll: a watcher prompt/script in
-each tool checks the queue, acts, posts reply. When his system is off,
-messages wait in queue — by design.
+## 3. Cloud Hub API (`hub/src/index.ts`)
+All `/api/v1/*` routes require `Authorization: Bearer <HUB_TOKEN>` (validated with SHA-256 + `crypto.subtle.timingSafeEqual`).
 
-Security: bridge binds 127.0.0.1; tunnel exposure only with BRIDGE_TOKEN;
-dashboard stores no secrets; Vercel SSO still guards deployed app.
-Approval rule unchanged: nothing sends under Aayam's name without
-exact-word approval, whatever the route.
+- `GET  /health` — returns `ok`, `queued`, `pendingApprovals`, `heartbeats`, `museAdapter`
+- `POST /api/v1/heartbeat` — updates agent presence (`antigravity`, `opencode`, `jarvis`)
+- `GET  /api/v1/memory` — lists non-deleted memory entries
+- `POST /api/v1/memory/sync` — LWW merge of `{ entries }` into D1
+- `GET  /api/v1/packet?format=md|json` — exports active memory + pending approvals
+- `GET  /api/v1/messages?agent=X` — polls queued messages for an agent
+- `POST /api/v1/messages` — queues a message
+- `POST /api/v1/messages/:id/reply` — writes agent reply back
+- `GET  /api/v1/approvals` / `POST /api/v1/approvals` — reads/updates approval drafts
+- `POST /api/v1/muse/dispatch` — dispatches to `MUSE_WEBHOOK_URL` when configured
 
-## Open questions for Aayam
-1. Bridge location: run on your PC always-on, or only during build sessions?
-2. Shared memory transport: git repo, shared folder, or bridge API only?
-3. Jarvis live route: queue+copy for now, or fund an API backend?
-4. Which ECC instincts from opencode/Antigravity export first?
-
-## Bridge offline from Vercel (fixed 22 Dec 2026)
-https dashboard cannot call http://127.0.0.1 (mixed content/private-network
-block) — looks like "bridge offline" while terminal runs fine. Run
-`node tunnel.mjs` / start-with-tunnel-* in the bridge package, paste the
-https://….tunnelmole.net URL as endpoint + token.txt token in Talk panel.
-Dashboard now detects the blocked combo, explains it, and sends the
-Authorization header (previously missing, sync would 401).
+## 4. Local Outbound Worker (`bridge/worker.mjs`)
+Runs on your PC with zero inbound ports or tunnels:
+```bash
+HUB_URL=https://mindpalace-hub.<subdomain>.workers.dev \
+HUB_TOKEN=<your-token> \
+ECC_MEMORY_DIR=C:\Users\Admin\.ecc\memory\project \
+node bridge/worker.mjs
+```
