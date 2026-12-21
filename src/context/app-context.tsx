@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { hubClient, isMixedContentBlocked } from '@/lib/hubClient'
+import { presenceFromHealth } from '@/lib/presence'
 import { createInitialState, hydrateState, mergeMemoryEntries } from '@/lib/store'
 import { uid } from '@/lib/utils'
 import type {
@@ -166,12 +167,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       const mode = res.data.museAdapter === 'webhook' ? 'webhook' : 'copy-packet'
       setMuseAdapter({ mode, webhookConfigured: mode === 'webhook' })
-      setPresence({
-        jarvis: mode === 'webhook' ? 'online' : 'copy-packet',
-        antigravity: 'online',
-        opencode: 'online',
-      })
-      if (!quiet) toast.success('Hub online — Antigravity & opencode reachable')
+      const nextPresence = presenceFromHealth(res.data)
+      setPresence(nextPresence)
+      if (!quiet) {
+        const online = (['antigravity', 'opencode'] as const).filter(a => nextPresence[a] === 'online')
+        if (online.length > 0) {
+          toast.success(`Hub online — ${online.join(' & ')} heartbeating`)
+        } else {
+          toast.success('Hub online — no agent heartbeat yet. Run node bridge/worker.mjs on your PC.')
+        }
+      }
     },
     [hubUrl, hubToken],
   )
@@ -182,7 +187,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(id)
   }, [checkPresence])
 
+  const pushApprovalToHub = useCallback(
+    (item: ApprovalItem) => {
+      if (!hubUrl.trim() || isMixedContentBlocked(hubUrl)) return
+      void hubClient.pushApproval(hubUrl, hubToken, item)
+    },
+    [hubUrl, hubToken],
+  )
+
   const syncMemory = useCallback(async () => {
+    if (!hubUrl.trim()) {
+      const msg = 'No Hub URL set — open Hub settings to connect.'
+      setSyncStatus({ kind: 'error', msg })
+      toast.error(msg)
+      return
+    }
+    if (isMixedContentBlocked(hubUrl)) {
+      const msg = 'Blocked: HTTPS page cannot call HTTP localhost. Use the Cloudflare Hub.'
+      setSyncStatus({ kind: 'error', msg })
+      toast.error(msg)
+      return
+    }
     setSyncStatus({ kind: 'syncing', msg: 'Syncing with hub…' })
     const pulled = await hubClient.pullMemory(hubUrl, hubToken)
     if (!pulled.ok || !pulled.data) {
@@ -199,17 +224,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toast.error(msg)
       return
     }
+
+    const approvalResults = await Promise.all(
+      state.approvals.map(item => hubClient.pushApproval(hubUrl, hubToken, item)),
+    )
+    const approvalFailures = approvalResults.filter(r => !r.ok).length
+
     const syncedAt = new Date().toISOString()
     setState(s => ({
       ...s,
-      memoryEntries: merged,
+      memoryEntries: mergeMemoryEntries(s.memoryEntries, merged),
       memoryPolicy: { ...s.memoryPolicy, lastSync: syncedAt },
     }))
-    const activeCount = merged.filter(e => !e.deletedAt).length
-    const msg = `Synced ${activeCount} active memory entries`
+    if (approvalFailures > 0) {
+      const msg = `Synced memory, but ${approvalFailures} approval draft(s) failed to push`
+      setSyncStatus({ kind: 'error', msg })
+      toast.error(msg)
+      return
+    }
+    const activeCount = merged.filter(e => !e.deletedAt && e.status === 'active').length
+    const msg = `Synced ${activeCount} active memory entries · ${state.approvals.length} approval drafts`
     setSyncStatus({ kind: 'ok', msg })
     toast.success(msg)
-  }, [hubUrl, hubToken, state.memoryEntries])
+  }, [hubUrl, hubToken, state.memoryEntries, state.approvals])
 
   const importPacket = useCallback(async (file: File) => {
     try {
@@ -295,28 +332,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
         approvals: exists ? s.approvals.map(a => (a.id === item.id ? item : a)) : [item, ...s.approvals],
       }
     })
+    pushApprovalToHub(item)
     toast.success(input.id ? 'Draft updated' : 'Approval draft added')
-  }, [])
+  }, [pushApprovalToHub])
 
   const approveDraft = useCallback((id: string) => {
+    const target = state.approvals.find(a => a.id === id)
+    if (!target) return
     const now = new Date().toISOString()
+    const updated: ApprovalItem = { ...target, status: 'approved', approvedAt: now, updatedAt: now }
     setState(s => ({
       ...s,
-      approvals: s.approvals.map(a =>
-        a.id === id ? { ...a, status: 'approved', approvedAt: now, updatedAt: now } : a,
-      ),
+      approvals: s.approvals.map(a => (a.id === id ? updated : a)),
     }))
+    pushApprovalToHub(updated)
     toast.success('Approved — ready to send with exact wording')
-  }, [])
+  }, [state.approvals, pushApprovalToHub])
 
   const rejectDraft = useCallback((id: string) => {
+    const target = state.approvals.find(a => a.id === id)
+    if (!target) return
     const now = new Date().toISOString()
+    const updated: ApprovalItem = { ...target, status: 'rejected', updatedAt: now }
     setState(s => ({
       ...s,
-      approvals: s.approvals.map(a => (a.id === id ? { ...a, status: 'rejected', updatedAt: now } : a)),
+      approvals: s.approvals.map(a => (a.id === id ? updated : a)),
     }))
+    pushApprovalToHub(updated)
     toast('Draft sent back for edits')
-  }, [])
+  }, [state.approvals, pushApprovalToHub])
 
   const markApprovalSent = useCallback(
     (id: string) => {
@@ -326,13 +370,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return
       }
       const now = new Date().toISOString()
+      const updated: ApprovalItem = { ...target, status: 'sent', updatedAt: now }
       setState(s => ({
         ...s,
-        approvals: s.approvals.map(a => (a.id === id ? { ...a, status: 'sent', updatedAt: now } : a)),
+        approvals: s.approvals.map(a => (a.id === id ? updated : a)),
       }))
+      pushApprovalToHub(updated)
       toast.success('Marked sent')
     },
-    [state.approvals],
+    [state.approvals, pushApprovalToHub],
   )
 
   const deleteApproval = useCallback(

@@ -34,16 +34,24 @@ export function MemoryPage() {
   const [query, setQuery] = useState('')
   const [scopeFilter, setScopeFilter] = useState<'all' | MemoryScope>('all')
   const [statusFilter, setStatusFilter] = useState<'all' | MemoryStatus>('active')
+  const [sourceFilter, setSourceFilter] = useState<string>('all')
   const fileRef = useRef<HTMLInputElement>(null)
+
+  const liveEntries = useMemo(() => state.memoryEntries.filter(e => !e.deletedAt), [state.memoryEntries])
+
+  const sources = useMemo(() => {
+    const names = new Set(liveEntries.map(e => e.source))
+    return ['all', ...[...names].sort((a, b) => a.localeCompare(b))]
+  }, [liveEntries])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return state.memoryEntries
-      .filter(e => !e.deletedAt)
+    return liveEntries
       .filter(e => (statusFilter === 'all' ? true : e.status === statusFilter))
       .filter(e => (scopeFilter === 'all' ? true : e.scope === scopeFilter))
+      .filter(e => (sourceFilter === 'all' ? true : e.source === sourceFilter))
       .filter(e => (!q ? true : `${e.source} ${e.scope} ${e.text}`.toLowerCase().includes(q)))
-  }, [state.memoryEntries, query, scopeFilter, statusFilter])
+  }, [liveEntries, query, scopeFilter, statusFilter, sourceFilter])
 
   const handleCopyMuseBrief = () => {
     const active = state.memoryEntries.filter(e => !e.deletedAt && e.status === 'active')
@@ -107,49 +115,80 @@ export function MemoryPage() {
       )}
 
       {/* Filter & Search Bar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3.5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="relative w-full lg:max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
-          <Input
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            placeholder="Search memory entries, sources, rules…"
-            className="pl-8"
-          />
+      <div className="space-y-3 rounded-xl border border-line bg-surface p-3.5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative w-full lg:max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
+            <Input
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder="Search memory entries, sources, rules…"
+              className="pl-8"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-muted">Status</span>
+            {(['active', 'superseded', 'archived', 'all'] as const).map(st => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                className={cn(
+                  'rounded-full border px-2.5 py-1 font-mono text-[10.5px] uppercase transition-colors',
+                  statusFilter === st
+                    ? 'border-line-strong bg-surface-3 text-ink'
+                    : 'border-line bg-surface-2 text-muted hover:text-ink',
+                )}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {(['all', 'global', 'selling', 'video', 'project', 'code'] as const).map(sc => (
-            <button
-              key={sc}
-              type="button"
-              onClick={() => setScopeFilter(sc)}
-              className={cn(
-                'rounded-full border px-2.5 py-1 font-mono text-[10.5px] uppercase transition-colors',
-                scopeFilter === sc
-                  ? 'border-primary/40 bg-primary-soft text-primary'
-                  : 'border-line bg-surface-2 text-muted hover:text-ink',
-              )}
-            >
-              {sc}
-            </button>
-          ))}
-          <span className="mx-1 h-4 w-px bg-line" />
-          {(['active', 'superseded', 'archived', 'all'] as const).map(st => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={cn(
-                'rounded-full border px-2.5 py-1 font-mono text-[10.5px] uppercase transition-colors',
-                statusFilter === st
-                  ? 'border-line-strong bg-surface-3 text-ink'
-                  : 'border-line bg-surface-2 text-muted hover:text-ink',
-              )}
-            >
-              {st}
-            </button>
-          ))}
+        <div className="flex flex-col gap-2.5 border-t border-line pt-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-muted">Scope</span>
+            {(['all', 'global', 'selling', 'video', 'project', 'code'] as const).map(sc => (
+              <button
+                key={sc}
+                type="button"
+                onClick={() => setScopeFilter(sc)}
+                className={cn(
+                  'rounded-full border px-2.5 py-1 font-mono text-[10.5px] uppercase transition-colors',
+                  scopeFilter === sc
+                    ? 'border-primary/40 bg-primary-soft text-primary'
+                    : 'border-line bg-surface-2 text-muted hover:text-ink',
+                )}
+              >
+                {sc}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-muted">Source</span>
+            {sources.map(src => {
+              const count = src === 'all' ? liveEntries.length : liveEntries.filter(e => e.source === src).length
+              return (
+                <button
+                  key={src}
+                  type="button"
+                  onClick={() => setSourceFilter(src)}
+                  className={cn(
+                    'rounded-full border px-2.5 py-1 font-mono text-[10.5px] transition-colors',
+                    sourceFilter === src
+                      ? 'border-primary/40 bg-primary-soft text-primary'
+                      : 'border-line bg-surface-2 text-muted hover:text-ink',
+                  )}
+                >
+                  {src === 'all' ? 'all sources' : src}
+                  <span className="ml-1.5 opacity-60">{count}</span>
+                </button>
+              )
+            })}
+          </div>
         </div>
       </div>
 

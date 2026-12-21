@@ -103,8 +103,9 @@ export const hubClient = {
   },
 }
 
-export function buildMuseBrief(entries: MemoryEntry[], pendingApprovals: ApprovalItem[]): string {
+export function buildMuseBrief(entries: MemoryEntry[], approvals: ApprovalItem[]): string {
   const active = entries.filter(e => !e.deletedAt && e.status === 'active')
+  const pendingApprovals = approvals.filter(a => a.status === 'pending')
   const byScope = new Map<string, MemoryEntry[]>()
   for (const e of active) {
     const list = byScope.get(e.scope) || []
