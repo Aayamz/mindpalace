@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env*
+token.txt
+tunnel-url.txt
+*.log
+screenshot*.png
+.DS_Store
