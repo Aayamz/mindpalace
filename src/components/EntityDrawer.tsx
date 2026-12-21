@@ -720,7 +720,7 @@ export function EntityDrawer() {
               </p>
               <ol className="list-decimal space-y-1 pl-4">
                 <li>Deploy <code className="font-mono text-ink">hub/</code> to Cloudflare Workers + D1 (stable HTTPS URL, no tunnelmole).</li>
-                <li>Run <code className="font-mono text-ink">node bridge/worker.mjs</code> on your PC — it auto-discovers the ECC vault (including <code className="font-mono text-ink">~/.gemini/config/plugins/ecc/.ecc/memory/project</code>), syncs memory and approvals, and posts heartbeats. Use <code className="font-mono text-ink">--once</code> for a single tick or <code className="font-mono text-ink">npm run ecc:scan</code> to test discovery.</li>
+                <li>Run <code className="font-mono text-ink">npm start</code> from the project root to launch the local hub, ECC worker, and web UI together. It auto-discovers the ECC vault (including <code className="font-mono text-ink">~/.gemini/config/plugins/ecc/.ecc/memory/project</code>), syncs memory and approvals, and posts heartbeats.</li>
                 <li>Or run <code className="font-mono text-ink">node bridge/server.mjs</code> when previewing locally on <code className="font-mono text-ink">http://127.0.0.1:8790</code>. Agent dots turn green only when a heartbeat is under 90s old.</li>
               </ol>
             </div>

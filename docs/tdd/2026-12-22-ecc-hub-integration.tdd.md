@@ -105,4 +105,16 @@ Observed:
 - `npx tsc --noEmit` passed; `npm run lint` (oxlint) passed with 0 warnings.
 - Local bridge stored 3 pending approvals after the sync.
 
+## One-command local launcher (`npm start`)
+
+Added `scripts/dev-all.mjs` (`npm start`, `npm run dev:all`, `npm run start:prod`) to run the local hub, ECC worker, and Vite web server in one terminal with prefixed logs and tree cleanup on exit.
+
+Observed during verification:
+
+- `node scripts/dev-all.mjs` started all three processes; `http://127.0.0.1:4174` returned 200.
+- The worker synced the 2 live ECC entries into `http://127.0.0.1:8790`; `/health` listed an `antigravity` heartbeat.
+- Playwright smoke against the dev server passed with 0 console errors and 0 page errors; Sync produced `Synced 34 active memory entries · 3 approval drafts`.
+- Reuse path verified: with an external bridge already on `:8790`, the launcher logged `reusing it`, and killing the launcher left the external hub alive.
+- Killing the launcher's process tree released both ports `4174` and `8790`.
+
 Not covered: the Cloudflare Worker (`hub/src/index.ts`) has no local test harness or `package.json` in this repo, so it was not typechecked or deployed here. Target acceptance for a deployed hub is not performed.

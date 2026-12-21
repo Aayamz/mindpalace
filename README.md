@@ -8,14 +8,18 @@ Data seeds from `src/lib/data.ts`, migrates automatically from `aayam-command-ce
 
 ```bash
 npm install
-npm run dev             # http://127.0.0.1:4174
+npm start               # starts local hub (:8790) + ECC worker + web UI (:4174)
+npm run start:prod      # same, but serves the built dist/ (run npm run build first)
+npm run dev             # web UI only (http://127.0.0.1:4174)
 npm run build           # tsc --noEmit && vite build
 npm test                # Vitest: memory merge, presence, graph, Muse brief
 npm run test:bridge     # Node test runner: ECC vault parser/collector
 npm run test:coverage   # 80%+ coverage gate on core lib modules
-npm run lint            # oxlint src bridge
+npm run lint            # oxlint src bridge scripts
 npm run ecc:scan        # show discovered ECC vaults + entry count
 ```
+
+`npm start` launches the local hub, the ECC outbound worker, and the Vite dev server in one terminal with prefixed logs (`[hub]`, `[worker]`, `[web]`). Open http://127.0.0.1:4174 and click **Sync** to pull ECC entries. `Ctrl+C` stops all three. If a local hub is already running on `:8790`, the launcher reuses it. Ports can be changed with `BRIDGE_PORT` / `WEB_PORT`.
 
 Push to GitHub and deploy to Vercel only after previewing on `localhost` and confirming. Never commit `token.txt`, `tunnel-url.txt`, or `.env`.
 
@@ -30,6 +34,8 @@ Push to GitHub and deploy to Vercel only after previewing on `localhost` and con
 ## Local ECC Vault Preview
 
 ```bash
+npm start                         # hub + worker + web UI in one command
+# or run the pieces separately:
 npm run ecc:scan                  # verify the new ECC install is discovered
 node bridge/server.mjs            # terminal 1 — local bridge on :8790
 node bridge/worker.mjs --once     # terminal 2 — push ECC memory + heartbeat
