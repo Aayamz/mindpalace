@@ -33,8 +33,22 @@ try {
 } catch {}
 
 const save = () => {
-  fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2))
-  fs.renameSync(tmpFile, file)
+  const json = JSON.stringify(db, null, 2)
+  try {
+    fs.writeFileSync(tmpFile, json)
+    fs.renameSync(tmpFile, file)
+  } catch (error) {
+    // Windows can briefly lock data.json during rename (indexer/antivirus).
+    // Fall back to a direct write so a sync never crashes the local hub.
+    try {
+      fs.writeFileSync(file, json)
+      try {
+        fs.unlinkSync(tmpFile)
+      } catch {}
+    } catch {
+      console.error('[hub] failed to persist data.json:', error instanceof Error ? error.message : error)
+    }
+  }
 }
 
 const timingSafeMatch = (a, b) => {
