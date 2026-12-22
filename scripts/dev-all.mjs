@@ -18,6 +18,8 @@ const prod = args.includes('--prod')
 const HUB_PORT = Number(process.env.BRIDGE_PORT || 8790)
 const WEB_PORT = Number(process.env.WEB_PORT || 4174)
 const HUB_URL = `http://127.0.0.1:${HUB_PORT}`
+// The worker can push to a deployed Cloudflare Hub instead of the local one.
+const WORKER_HUB_URL = (process.env.WORKER_HUB_URL || process.env.HUB_URL || HUB_URL).replace(/\/$/, '')
 const WEB_URL = `http://127.0.0.1:${WEB_PORT}`
 
 const useColor = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR
@@ -127,6 +129,7 @@ const vaults = discoverEccVaults()
 log('run', 'MindPalace local stack')
 log('run', `  Web UI : ${WEB_URL}${prod ? ' (preview build)' : ''}`)
 log('run', `  Hub    : ${HUB_URL}${process.env.BRIDGE_TOKEN ? ' (BRIDGE_TOKEN auth enabled)' : ''}`)
+log('run', `  Worker : pushing to ${WORKER_HUB_URL}${WORKER_HUB_URL === HUB_URL ? ' (local hub)' : ' (remote hub)'}`)
 log('run', `  Vaults : ${vaults.length ? vaults.join(' | ') : '(none found - set ECC_MEMORY_DIR to override)'}`)
 
 if (await hubHealthy()) {
@@ -143,7 +146,7 @@ if (await hubHealthy()) {
 
 if (!shuttingDown) {
   start('worker', ['bridge/worker.mjs'], {
-    HUB_URL,
+    HUB_URL: WORKER_HUB_URL,
     HUB_TOKEN: process.env.HUB_TOKEN || process.env.BRIDGE_TOKEN || '',
   }, '[worker] ')
 }
@@ -153,5 +156,5 @@ if (!shuttingDown) {
   if (prod) webArgs.push('preview')
   webArgs.push('--host', '127.0.0.1', '--port', String(WEB_PORT), '--strictPort')
   start('web', webArgs)
-  log('run', `open ${WEB_URL} - then click Sync in the top bar to pull ECC memories. Ctrl+C stops everything.`)
+  log('run', `open ${WEB_URL} - memory auto-refreshes from the hub. Ctrl+C stops everything.`)
 }

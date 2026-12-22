@@ -187,6 +187,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(id)
   }, [checkPresence])
 
+  // Pull hub memory quietly on load and every 30s so worker-synced sources
+  // (ECC, Antigravity, OpenCode, Muse) appear without pressing Sync.
+  const refreshMemory = useCallback(async () => {
+    if (!hubUrl.trim() || isMixedContentBlocked(hubUrl)) return
+    const pulled = await hubClient.pullMemory(hubUrl, hubToken)
+    if (!pulled.ok || !pulled.data) return
+    const entries = pulled.data.entries || []
+    if (!entries.length) return
+    setState(s => {
+      const merged = mergeMemoryEntries(s.memoryEntries, entries)
+      const unchanged =
+        merged.length === s.memoryEntries.length &&
+        merged.every((e, i) => {
+          const prev = s.memoryEntries[i]
+          return (
+            prev &&
+            prev.id === e.id &&
+            prev.updatedAt === e.updatedAt &&
+            prev.text === e.text &&
+            prev.source === e.source &&
+            prev.status === e.status &&
+            prev.deletedAt === e.deletedAt
+          )
+        })
+      if (unchanged) return s
+      return {
+        ...s,
+        memoryEntries: merged,
+        memoryPolicy: { ...s.memoryPolicy, lastSync: new Date().toISOString() },
+      }
+    })
+  }, [hubUrl, hubToken])
+
+  useEffect(() => {
+    void refreshMemory()
+    const id = window.setInterval(() => void refreshMemory(), 30000)
+    return () => window.clearInterval(id)
+  }, [refreshMemory])
+
   const pushApprovalToHub = useCallback(
     (item: ApprovalItem) => {
       if (!hubUrl.trim() || isMixedContentBlocked(hubUrl)) return

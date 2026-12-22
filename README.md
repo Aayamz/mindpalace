@@ -21,7 +21,9 @@ npm run sources:scan    # show every local memory source + unique entry count
 npm run muse:push -- <file-or-dir>   # push Muse memory to a hub (needs MUSE_TOKEN)
 ```
 
-`npm start` launches the local hub, the outbound memory worker, and the Vite dev server in one terminal with prefixed logs (`[hub]`, `[worker]`, `[web]`). Open http://127.0.0.1:4174 and click **Sync** to pull ECC, Antigravity, and OpenCode entries. `Ctrl+C` stops all three. If a local hub is already running on `:8790`, the launcher reuses it. Ports can be changed with `BRIDGE_PORT` / `WEB_PORT`.
+`npm start` launches the local hub, the outbound memory worker, and the Vite dev server in one terminal with prefixed logs (`[hub]`, `[worker]`, `[web]`). Open http://127.0.0.1:4174; the UI pulls hub memory automatically on load and every 30s, so ECC, Antigravity, OpenCode, and Muse entries appear without pressing **Sync** (**Sync** still pushes local edits back). `Ctrl+C` stops all three. If a local hub is already running on `:8790`, the launcher reuses it. Ports can be changed with `BRIDGE_PORT` / `WEB_PORT`.
+
+To feed a deployed Cloudflare Hub from this machine, start with `HUB_URL=https://<hub>.workers.dev HUB_TOKEN=<token> npm start` (the worker pushes there while the local UI stays on `:8790`).
 
 Push to GitHub and deploy to Vercel only after previewing on `localhost` and confirming. Never commit `token.txt`, `tunnel-url.txt`, or `.env`.
 
