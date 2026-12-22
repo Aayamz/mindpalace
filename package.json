@@ -53,6 +53,7 @@
     "test:coverage": "vitest run --coverage",
     "test:bridge": "node --test bridge/activity.test.mjs bridge/agent-updates.test.mjs bridge/ecc-vault.test.mjs bridge/memory-sources.test.mjs",
     "agent:updates": "node bridge/agent-updates.mjs",
+    "worker": "node bridge/worker.mjs",
     "test:all": "npm run test && npm run test:bridge",
     "lint": "oxlint --react-plugin --jsx-a11y-plugin --deny react/rules-of-hooks --deny react/exhaustive-effect-dependencies --deny jsx-a11y/aria-props --deny jsx-a11y/aria-role --deny jsx-a11y/role-has-required-aria-props --deny jsx-a11y/role-supports-aria-props src bridge scripts",
     "ecc:scan": "node bridge/ecc-vault.mjs",

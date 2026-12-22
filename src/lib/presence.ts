@@ -12,6 +12,11 @@ export function presenceFromHealth(
   now = Date.now(),
   freshMs = HEARTBEAT_FRESH_MS,
 ): Record<AgentId, PresenceState> {
+  // Compare heartbeats against the hub's clock when it reports one: the browser
+  // and the Cloudflare edge can disagree by minutes, which would otherwise mark
+  // fresh heartbeats as "future" or "stale".
+  const hubNow = typeof health.now === 'string' ? Date.parse(health.now) : Number.NaN
+  const reference = Number.isNaN(hubNow) ? now : hubNow
   const heartbeatAt = new Map<string, number>()
   for (const hb of health.heartbeats || []) {
     if (!hb?.agent) continue
@@ -22,7 +27,7 @@ export function presenceFromHealth(
   const isFresh = (agent: AgentId) => {
     const ts = heartbeatAt.get(agent)
     if (ts === undefined) return false
-    const age = now - ts
+    const age = reference - ts
     return age <= freshMs && age >= -freshMs
   }
 

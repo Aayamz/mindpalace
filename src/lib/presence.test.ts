@@ -65,4 +65,16 @@ describe('presenceFromHealth', () => {
     expect(result.antigravity).toBe('offline')
     expect(result.opencode).toBe('online')
   })
+
+  it('uses the hub clock when the browser clock is skewed', () => {
+    const hubClock = NOW + 4 * 60_000
+    const result = presenceFromHealth(
+      health({
+        now: new Date(hubClock).toISOString(),
+        heartbeats: [{ agent: 'antigravity', last_seen: new Date(hubClock - 20_000).toISOString() }],
+      }),
+      NOW,
+    )
+    expect(result.antigravity).toBe('online')
+  })
 })
