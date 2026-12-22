@@ -21,6 +21,7 @@ interface D1Database {
 export interface Env {
   DB: D1Database
   ALLOWED_ORIGINS?: string
+  HUB_ALLOWED_ORIGINS?: string
   DASHBOARD_TOKEN?: string
   ANTIGRAVITY_TOKEN?: string
   OPENCODE_TOKEN?: string
@@ -120,7 +121,7 @@ async function authenticate(req: Request, env: Env): Promise<AgentRole | null> {
 
 function corsHeaders(req: Request, env: Env): Record<string, string> {
   const origin = req.headers.get('origin') || ''
-  const allowList = (env.ALLOWED_ORIGINS || '')
+  const allowList = `${env.ALLOWED_ORIGINS || ''},${env.HUB_ALLOWED_ORIGINS || ''}`
     .split(',')
     .map(s => s.trim())
     .filter(Boolean)
