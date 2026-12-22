@@ -19,7 +19,7 @@ CREATE INDEX IF NOT EXISTS idx_memory_updated_at ON memory_entries(updated_at DE
 
 CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY,
-  agent TEXT NOT NULL CHECK (agent IN ('jarvis', 'antigravity', 'opencode')),
+  agent TEXT NOT NULL CHECK (agent IN ('jarvis', 'antigravity', 'opencode', 'instinct')),
   text TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'claimed', 'sent', 'replied', 'failed')),
   reply TEXT,
@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS activity_events (
   cursor INTEGER PRIMARY KEY AUTOINCREMENT,
   id TEXT NOT NULL UNIQUE,
   actor TEXT NOT NULL,
-  type TEXT NOT NULL CHECK (type IN ('task.created', 'task.updated', 'task.completed', 'task.deleted', 'task.restored', 'work.submitted')),
+  type TEXT NOT NULL CHECK (type IN ('task.created', 'task.updated', 'task.completed', 'task.deleted', 'task.restored', 'work.submitted', 'approval.approved', 'approval.rejected', 'approval.sent')),
   summary TEXT NOT NULL,
   entity_type TEXT NOT NULL,
   entity_id TEXT NOT NULL,
