@@ -179,6 +179,8 @@ describe('explainNode', () => {
       { id: 'task-x', label: 'Task', branch: 'tasks', detail: '', metaKind: 'task', metaId: state.tasks[0].id },
       { id: 'apr-x', label: 'Approval', branch: 'tasks', detail: '', metaKind: 'approval', metaId: state.approvals[0].id },
       { id: 'agent-x', label: 'Agent', branch: 'agents', detail: '', metaKind: 'agent', metaId: 'opencode' },
+      { id: 'mind-x', label: 'Agent memory', branch: 'agents', detail: '', metaKind: 'agent-memory', metaId: 'jarvis' },
+      { id: 'global-mind', label: 'Global Mind', branch: 'agents', detail: '', isHub: true },
       { id: 'ms-x', label: 'Milestone', branch: 'schedule', detail: '', metaKind: 'milestone', metaId: state.milestones[0].id },
       { id: 'goal-x', label: 'Goal', branch: 'goals', detail: '', metaKind: 'goal', metaId: state.goals[0].id },
       { id: 'money-year', label: 'Year', branch: 'money', detail: '', metaKind: 'money' },
@@ -193,6 +195,18 @@ describe('explainNode', () => {
       expect(main.toLowerCase(), node.id).not.toMatch(/\bundefined\b/)
       expect(main.toLowerCase(), node.id).not.toMatch(/\bnan\b/)
     }
+  })
+
+  it('explains an agent memory node as connected to the unified ECC brain', () => {
+    const state = createInitialState()
+    const e = explainNode(
+      { id: 'mind-jarvis', label: 'Muse memory', branch: 'agents', detail: '', metaKind: 'agent-memory', metaId: 'jarvis' },
+      state,
+    )
+    expect(e.title).toBe('Muse memory')
+    expect(e.what).toContain('Global Mind')
+    expect(e.what).toContain('unified ECC memory')
+    expect(e.details.join(' ')).toContain('Muse')
   })
 
   it('falls back to the node detail for unknown node kinds', () => {

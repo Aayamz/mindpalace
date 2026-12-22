@@ -8,7 +8,7 @@ export interface SphereNode {
   weight?: number
   isHub?: boolean
   alert?: boolean
-  metaKind?: 'memory' | 'prospect' | 'task' | 'approval' | 'milestone' | 'goal' | 'content' | 'agent' | 'money'
+  metaKind?: 'memory' | 'prospect' | 'task' | 'approval' | 'milestone' | 'goal' | 'content' | 'agent' | 'agent-memory' | 'money'
   metaId?: string
 }
 

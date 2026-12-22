@@ -1,5 +1,5 @@
 import type { SphereEdge, SphereNode } from '@/components/NeuronSphere'
-import { memoryDisplayTitle } from '@/lib/explain'
+import { agentForMemorySource, memoryDisplayTitle } from '@/lib/explain'
 import { inr } from '@/lib/utils'
 import type { AgentId, MindPalaceState, PresenceState } from '@/types/domain'
 
@@ -48,7 +48,7 @@ export function buildMindGraph(
       branch: 'memory',
       isHub: true,
       weight: 2.2,
-      detail: `${activeMemories.length} active/superseded memory entries across Muse, Antigravity, ECC, and Sellbird.`,
+      detail: `${activeMemories.length} active/superseded memory entries across Muse, Instinct, Antigravity, OpenCode (ECC), and Sellbird.`,
     },
     {
       id: 'hub-prospects',
@@ -73,7 +73,7 @@ export function buildMindGraph(
       branch: 'agents',
       isHub: true,
       weight: 2.6,
-      detail: 'One shared mind joining Muse, Instinct, Antigravity, and OpenCode. Each agent neuron reads from and writes to it.',
+      detail: 'Unified ECC memory — one shared brain joining Muse, Instinct, Antigravity, and OpenCode. Each agent has its own memory node connected here.',
     },
     {
       id: 'hub-video',
@@ -129,16 +129,10 @@ export function buildMindGraph(
       detail: `[${m.source} · ${m.scope} · ${m.status}] ${m.text}`,
     })
     edges.push({ from: 'hub-memory', to: nid, kind: 'hierarchy' })
-    const source = m.source.toLowerCase()
-    if (source.includes('antigravity')) {
-      edges.push({ from: nid, to: 'agent-antigravity', kind: 'cross' })
-    } else if (source.includes('opencode') || source.includes('ecc')) {
-      edges.push({ from: nid, to: 'agent-opencode', kind: 'cross' })
-    } else if (source.includes('muse')) {
-      edges.push({ from: nid, to: 'agent-jarvis', kind: 'cross' })
-    } else if (source.includes('instinct')) {
-      edges.push({ from: nid, to: 'agent-instinct', kind: 'cross' })
-    } else if (source.includes('sellbird')) {
+    const memoryAgent = agentForMemorySource(m.source)
+    if (memoryAgent) {
+      edges.push({ from: nid, to: `mind-${memoryAgent}`, kind: 'hierarchy' })
+    } else if (m.source.toLowerCase().includes('sellbird')) {
       edges.push({ from: nid, to: 'hub-prospects', kind: 'cross' })
     }
   })
@@ -203,12 +197,29 @@ export function buildMindGraph(
     }
   })
 
-  // Agents — four agent neurons joined to one Global Mind
+  // Agents — each has its own memory node, and every memory node joins the one Global Mind (unified ECC memory)
+  const memoryCounts = new Map<AgentId, number>()
+  for (const m of activeMemories) {
+    const agentId = agentForMemorySource(m.source)
+    if (agentId) memoryCounts.set(agentId, (memoryCounts.get(agentId) || 0) + 1)
+  }
+
   state.agents.forEach(a => {
-    const nid = `agent-${a.id}`
+    const agentNodeId = `agent-${a.id}`
+    const memoryNodeId = `mind-${a.id}`
     const p = presence[a.id] || 'unknown'
+    const count = memoryCounts.get(a.id) || 0
     nodes.push({
-      id: nid,
+      id: memoryNodeId,
+      label: `${a.name} memory (${count})`,
+      branch: 'agents',
+      weight: 1.2,
+      metaKind: 'agent-memory',
+      metaId: a.id,
+      detail: `${count} memories from ${a.name}, connected to the Global Mind (unified ECC memory).`,
+    })
+    nodes.push({
+      id: agentNodeId,
       label: `${a.name} · ${p}`,
       branch: 'agents',
       weight: 1.6,
@@ -217,7 +228,8 @@ export function buildMindGraph(
       metaId: a.id,
       detail: `${a.name} — ${a.role} · status: ${p}`,
     })
-    edges.push({ from: 'global-mind', to: nid, kind: 'cross' })
+    edges.push({ from: 'global-mind', to: memoryNodeId, kind: 'hierarchy' })
+    edges.push({ from: memoryNodeId, to: agentNodeId, kind: 'cross' })
   })
 
   // Video slate

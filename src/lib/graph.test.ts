@@ -38,18 +38,49 @@ describe('buildMindGraph', () => {
     expect(nodes.some(n => n.id === 'money-year')).toBe(true)
   })
 
-  it('joins all four agent neurons to one Global Mind neuron', () => {
-    const { nodes, edges } = buildMindGraph(createInitialState(), PRESENCE)
+  it('gives each of the four agents its own memory node joined to the Global Mind', () => {
+    const state = createInitialState()
+    const { nodes, edges } = buildMindGraph(state, PRESENCE)
     const mind = nodes.find(n => n.id === 'global-mind')!
     expect(mind.isHub).toBe(true)
     expect(mind.label).toBe('Global Mind')
+    expect(mind.detail).toContain('Unified ECC memory')
 
     const agents = nodes.filter(n => n.metaKind === 'agent')
     expect(agents.map(a => a.metaId).sort()).toEqual(['antigravity', 'instinct', 'jarvis', 'opencode'])
+
+    const memories = nodes.filter(n => n.metaKind === 'agent-memory')
+    expect(memories.map(m => m.metaId).sort()).toEqual(['antigravity', 'instinct', 'jarvis', 'opencode'])
+
     for (const agent of agents) {
-      expect(edges.some(e => e.from === 'global-mind' && e.to === agent.id)).toBe(true)
+      const memoryNodeId = `mind-${agent.metaId}`
+      const memoryNode = nodes.find(n => n.id === memoryNodeId)!
+      expect(memoryNode).toBeTruthy()
+      expect(memoryNode.branch).toBe('agents')
+      expect(memoryNode.label).toMatch(/memory \(\d+\)$/)
+      expect(edges.some(e => e.from === 'global-mind' && e.to === memoryNodeId)).toBe(true)
+      expect(edges.some(e => e.from === memoryNodeId && e.to === agent.id)).toBe(true)
+      expect(edges.some(e => e.from === 'global-mind' && e.to === agent.id)).toBe(false)
     }
     expect(edges.some(e => e.to === 'hub-agents' || e.from === 'hub-agents')).toBe(false)
+  })
+
+  it('routes each memory entry through its own agent memory node to the Global Mind', () => {
+    const state = createInitialState()
+    const { nodes, edges } = buildMindGraph(state, PRESENCE)
+
+    const museEntry = state.memoryEntries.find(e => e.source === 'Muse')!
+    const museNode = nodes.find(n => n.id === `mem-${museEntry.id}`)!
+    expect(edges.some(e => e.from === museNode.id && e.to === 'mind-jarvis')).toBe(true)
+    expect(edges.some(e => e.from === museNode.id && e.to === 'agent-jarvis')).toBe(false)
+
+    const eccEntries = state.memoryEntries.filter(e => e.source === 'ECC')
+    expect(nodes.find(n => n.id === 'mind-opencode')?.label).toBe(`OpenCode memory (${eccEntries.length})`)
+    expect(nodes.find(n => n.id === 'mind-jarvis')?.label).toBe(
+      `Muse memory (${state.memoryEntries.filter(e => e.source === 'Muse').length})`,
+    )
+    expect(nodes.find(n => n.id === 'mind-instinct')?.label).toBe('Instinct memory (0)')
+    expect(nodes.find(n => n.id === 'mind-antigravity')?.label).toBe('Antigravity memory (0)')
   })
 
   it('links ECC memory nodes to opencode and flags pending approvals', () => {
@@ -59,7 +90,8 @@ describe('buildMindGraph', () => {
     const eccEntry = state.memoryEntries.find(e => e.source === 'ECC')!
     const eccNode = nodes.find(n => n.id === `mem-${eccEntry.id}`)!
     expect(eccNode).toBeTruthy()
-    expect(edges.some(e => e.from === eccNode.id && e.to === 'agent-opencode')).toBe(true)
+    expect(edges.some(e => e.from === eccNode.id && e.to === 'mind-opencode')).toBe(true)
+    expect(edges.some(e => e.from === 'mind-opencode' && e.to === 'agent-opencode')).toBe(true)
 
     const pending = state.approvals.find(a => a.status === 'pending')!
     expect(nodes.find(n => n.id === `apr-${pending.id}`)?.alert).toBe(true)

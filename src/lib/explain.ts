@@ -221,6 +221,16 @@ function agentName(id: AgentId | 'aayam'): string {
   return 'you'
 }
 
+/** Which agent owns a memory source string (ECC entries belong to OpenCode). */
+export function agentForMemorySource(source: string): AgentId | null {
+  const s = String(source || '').toLowerCase()
+  if (s.includes('antigravity')) return 'antigravity'
+  if (s.includes('opencode') || s.includes('ecc')) return 'opencode'
+  if (s.includes('muse') || s.includes('jarvis')) return 'jarvis'
+  if (s.includes('instinct')) return 'instinct'
+  return null
+}
+
 const PRESENCE_PLAIN: Record<PresenceState, { label: string; line: string }> = {
   online: { label: 'online', line: 'It is online now, so its memory is being kept up to date.' },
   offline: { label: 'offline', line: 'It is offline right now, so its memory will update when it reconnects.' },
@@ -246,7 +256,7 @@ function explainHub(node: SphereNode, state: MindPalaceState): NodeExplanation |
       return {
         eyebrow: 'Cluster · Memory',
         title: 'Everything MindPalace remembers',
-        what: `The collection of ${activeMemories.length} active memories from ECC, Antigravity, OpenCode, Muse, and Sellbird.`,
+        what: `The collection of ${activeMemories.length} active memories from Muse, Instinct, Antigravity, OpenCode (ECC), and Sellbird.`,
         why: 'It is where every source comes together so your agents share one picture.',
         importance: "It is the palace's long-term memory — the more accurate it is, the better every agent's context.",
         details: [`${activeMemories.length} active memories`],
@@ -272,11 +282,11 @@ function explainHub(node: SphereNode, state: MindPalaceState): NodeExplanation |
     case 'global-mind':
       return {
         eyebrow: 'Cluster · Global Mind',
-        title: 'One shared mind for all four agents',
-        what: 'The central memory that Muse, Instinct, OpenCode, and Antigravity read from and write to.',
-        why: 'Every agent connects here so a decision made in one place is visible everywhere else.',
-        importance: 'This is what keeps your agents on the same page instead of each one working from its own notes.',
-        details: ['Connected agents: Muse, Instinct, OpenCode, Antigravity'],
+        title: 'Your unified brain (ECC memory)',
+        what: 'One shared brain joining Muse, Instinct, Antigravity, and OpenCode. Each agent has its own memory node connected here.',
+        why: 'Every agent writes what it learns into this shared memory and reads from it, so a decision made in one place is visible everywhere else.',
+        importance: 'This is what keeps all four agents on the same page instead of each one working from its own notes.',
+        details: ['Connected agents: Muse, Instinct, Antigravity, OpenCode', 'Each agent has its own memory node joined to this brain'],
       }
     case 'hub-video':
       return {
@@ -413,6 +423,23 @@ export function explainNode(
         importance,
         details: [`Channel: ${a.channel}`, `Status: ${a.status}`, `Updated: ${a.updatedAt || 'unknown'}`],
       }
+    }
+  }
+
+  if (node.metaKind === 'agent-memory' && node.metaId) {
+    const a = state.agents.find(x => x.id === node.metaId)
+    const id = (a?.id || node.metaId) as AgentId
+    const name = a?.name || agentName(id)
+    const count = state.memoryEntries.filter(
+      e => !e.deletedAt && e.status !== 'archived' && agentForMemorySource(e.source) === id,
+    ).length
+    return {
+      eyebrow: 'Agent memory · shared',
+      title: `${name} memory`,
+      what: `${count} memories from ${name} are connected to the Global Mind (unified ECC memory).`,
+      why: `It is ${name}'s own memory node, and it feeds the one shared brain so every other agent can read it.`,
+      importance: `When ${name} learns something, it lands here first and then becomes available to all four agents.`,
+      details: [`Agent: ${name}`, `Memory entries: ${count}`],
     }
   }
 
