@@ -1,12 +1,21 @@
 // Outbound Local Worker — zero tunnels, zero open ports, zero terminal babysitting.
 // Connects outbound to the MindPalace Cloud Hub (Cloudflare Worker + D1) or local bridge.
-// Auto-discovers the new ECC vault (~/.gemini/config/plugins/ecc/.ecc/memory/project),
-// legacy ~/.ecc/memory/project, project-local .ecc/memory/project, or ECC_MEMORY_DIR.
-import { collectEccEntries, discoverEccVaults } from './ecc-vault.mjs'
+// Collects ECC vault memory, Antigravity conversation history, and OpenCode sessions,
+// then pushes everything as one deduplicated LWW memory stream.
+import {
+  DEFAULT_SOURCES,
+  collectAllSources,
+  describeSources,
+  parseSources,
+} from './sources.mjs'
 
 const HUB_URL = (process.env.HUB_URL || 'http://127.0.0.1:8790').replace(/\/$/, '')
 const HUB_TOKEN = process.env.HUB_TOKEN || ''
-const AGENT_NAME = process.env.AGENT_NAME || 'antigravity'
+const SOURCES = parseSources(process.env.MEMORY_SOURCES || process.env.SOURCES || DEFAULT_SOURCES.join(','))
+const HEARTBEAT_AGENTS = (process.env.AGENT_NAME || 'antigravity,opencode')
+  .split(',')
+  .map(name => name.trim().toLowerCase())
+  .filter(Boolean)
 const INTERVAL_MS = Math.max(5000, Number(process.env.INTERVAL_MS || 20000))
 const ONCE = process.argv.includes('--once')
 const FULL_RESYNC_EVERY = Math.max(1, Number(process.env.FULL_RESYNC_EVERY || 30))
@@ -22,10 +31,6 @@ const pushedIndex = new Map()
 let tickCount = 0
 let running = false
 
-function vaults() {
-  return discoverEccVaults()
-}
-
 async function postJson(path, payload) {
   const res = await fetch(`${HUB_URL}${path}`, {
     method: 'POST',
@@ -35,10 +40,9 @@ async function postJson(path, payload) {
   return res
 }
 
-async function syncVault() {
-  const dirs = vaults()
-  const { entries, files, skipped } = collectEccEntries({ dirs })
-  if (!entries.length) return { dirs, entries: 0, pushed: 0 }
+async function syncSources() {
+  const { entries, stats } = await collectAllSources({ sources: SOURCES })
+  if (!entries.length) return { entries: 0, pushed: 0, stats }
 
   const fullResync = tickCount % FULL_RESYNC_EVERY === 0
   const pending = fullResync
@@ -54,25 +58,26 @@ async function syncVault() {
     pushed += batch.length
   }
 
-  // Drop ids that vanished from the vault (soft-deletes are not inferred).
+  // Drop ids that vanished from every source (soft-deletes are not inferred).
   const liveIds = new Set(entries.map(e => e.id))
   for (const id of pushedIndex.keys()) {
     if (!liveIds.has(id)) pushedIndex.delete(id)
   }
 
-  if (pushed > 0 || skipped > 0) {
-    console.log(`[worker] synced ${pushed}/${entries.length} ECC entries from ${files} file(s)${skipped ? ` (${skipped} skipped)` : ''}`)
+  if (pushed > 0) {
+    const counts = SOURCES.map(source => `${source} ${stats[source]?.entries ?? 0}`).join(', ')
+    console.log(`[worker] synced ${pushed}/${entries.length} entries (${counts})`)
   }
-  return { dirs, entries: entries.length, pushed }
+  return { entries: entries.length, pushed, stats }
 }
 
-async function pollMessages() {
-  const res = await fetch(`${HUB_URL}/api/v1/messages?agent=${encodeURIComponent(AGENT_NAME)}`, { headers })
+async function pollMessages(agent) {
+  const res = await fetch(`${HUB_URL}/api/v1/messages?agent=${encodeURIComponent(agent)}`, { headers })
   if (!res.ok) return
   const data = await res.json()
   const queued = (data.messages || []).filter(m => m.status === 'queued')
   if (queued.length) {
-    console.log(`[worker] ${queued.length} queued message(s) waiting for ${AGENT_NAME}`)
+    console.log(`[worker] ${queued.length} queued message(s) waiting for ${agent}`)
   }
 }
 
@@ -80,18 +85,21 @@ async function tick() {
   if (running) return
   running = true
   try {
-    const dirs = vaults()
-    const result = await syncVault()
-    await postJson('/api/v1/heartbeat', {
-      agent: AGENT_NAME,
-      meta: {
-        host: process.platform,
-        pid: process.pid,
-        vaults: dirs,
-        eccEntries: result.entries,
-      },
-    })
-    await pollMessages()
+    const result = await syncSources()
+    const meta = {
+      host: process.platform,
+      pid: process.pid,
+      sources: SOURCES,
+      counts: Object.fromEntries(SOURCES.map(source => [source, result.stats[source]?.entries ?? 0])),
+      eccVaults: result.stats.ecc?.dirs || [],
+      antigravityHome: result.stats.antigravity?.home || null,
+      opencodeDb: result.stats.opencode?.dbPath || null,
+      totalEntries: result.entries,
+    }
+    for (const agent of HEARTBEAT_AGENTS) {
+      await postJson('/api/v1/heartbeat', { agent, meta })
+    }
+    await Promise.all(HEARTBEAT_AGENTS.map(pollMessages))
   } catch (err) {
     console.warn(`[worker] hub unreachable (${err.message}); retrying in ${INTERVAL_MS / 1000}s`)
   } finally {
@@ -100,10 +108,14 @@ async function tick() {
   }
 }
 
-const dirs = vaults()
-console.log(`[worker] MindPalace outbound worker (${AGENT_NAME}) -> ${HUB_URL} every ${INTERVAL_MS / 1000}s`)
-console.log(`[worker] ECC vaults: ${dirs.length ? dirs.join(' | ') : '(none found — set ECC_MEMORY_DIR to override)'}`)
-if (!HUB_TOKEN) console.log('[worker] HUB_TOKEN is empty — only works against a local bridge with auth disabled.')
+const described = describeSources()
+console.log(`[worker] MindPalace outbound worker -> ${HUB_URL} every ${INTERVAL_MS / 1000}s`)
+console.log(`[worker] sources: ${SOURCES.join(', ')}`)
+console.log(`[worker] ECC vaults: ${described.ecc.length ? described.ecc.join(' | ') : '(none found - set ECC_MEMORY_DIR to override)'}`)
+console.log(`[worker] Antigravity: ${described.antigravity || '(not found - set ANTIGRAVITY_HOME to override)'}`)
+console.log(`[worker] OpenCode DB: ${described.opencode || '(not found - set OPENCODE_DB to override)'}`)
+console.log(`[worker] heartbeats: ${HEARTBEAT_AGENTS.join(', ')}`)
+if (!HUB_TOKEN) console.log('[worker] HUB_TOKEN is empty - only works against a local bridge with auth disabled.')
 
 if (ONCE) {
   await tick()

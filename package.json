@@ -51,10 +51,12 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:bridge": "node --test bridge/ecc-vault.test.mjs",
+    "test:bridge": "node --test bridge/ecc-vault.test.mjs bridge/memory-sources.test.mjs",
     "test:all": "npm run test && npm run test:bridge",
     "lint": "oxlint src bridge scripts",
-    "ecc:scan": "node bridge/ecc-vault.mjs"
+    "ecc:scan": "node bridge/ecc-vault.mjs",
+    "sources:scan": "node bridge/sources.mjs",
+    "muse:push": "node bridge/muse-memory.mjs"
   },
   "type": "module",
   "version": "1.0.0"

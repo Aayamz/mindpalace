@@ -137,7 +137,11 @@ export default function NeuronSphere({
     let rotY = 0
     let velX = 0
     let velY = reducedMotion ? 0 : 0.0018
-    let zoom = compact ? 0.92 : 1
+    const baseZoom = compact ? 0.92 : 1
+    const MIN_ZOOM = 0.35
+    const MAX_ZOOM = 3.6
+    const clampZoom = (value: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value))
+    let zoom = baseZoom
     let targetZoom = zoom
     let dragging = false
     let moved = 0
@@ -390,13 +394,32 @@ export default function NeuronSphere({
     }
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
-      targetZoom = Math.max(0.62, Math.min(1.85, targetZoom - e.deltaY * 0.001))
+      // Exponential steps keep the zoom feeling the same at every scale.
+      const factor = Math.exp(-e.deltaY * 0.0016)
+      targetZoom = clampZoom(targetZoom * factor)
+    }
+    const onDoubleClick = () => {
+      targetZoom = baseZoom
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault()
+        targetZoom = clampZoom(targetZoom * 1.2)
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault()
+        targetZoom = clampZoom(targetZoom / 1.2)
+      } else if (e.key === '0') {
+        e.preventDefault()
+        targetZoom = baseZoom
+      }
     }
 
     canvas.addEventListener('pointerdown', onDown)
     canvas.addEventListener('pointermove', onMove)
     canvas.addEventListener('pointerup', onUp)
     canvas.addEventListener('wheel', onWheel, { passive: false })
+    canvas.addEventListener('dblclick', onDoubleClick)
+    canvas.addEventListener('keydown', onKeyDown)
 
     return () => {
       window.cancelAnimationFrame(raf)
@@ -405,14 +428,17 @@ export default function NeuronSphere({
       canvas.removeEventListener('pointermove', onMove)
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('wheel', onWheel)
+      canvas.removeEventListener('dblclick', onDoubleClick)
+      canvas.removeEventListener('keydown', onKeyDown)
     }
   }, [compact])
 
   return (
     <canvas
       ref={canvasRef}
-      className="absolute inset-0 h-full w-full touch-none"
-      aria-label="Interactive MindPalace neural graph. Drag to rotate, scroll to zoom, click any node to inspect."
+      tabIndex={0}
+      className="absolute inset-0 h-full w-full touch-none outline-none"
+      aria-label="Interactive MindPalace neural graph. Drag to rotate, scroll or use plus and minus to zoom, double-click or press 0 to reset, click any node to inspect."
     />
   )
 }

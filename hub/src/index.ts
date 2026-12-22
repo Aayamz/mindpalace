@@ -1,7 +1,9 @@
 // MindPalace Cloud Hub — Cloudflare Worker + D1
 // Permanent HTTPS endpoint replacing fragile tunnelmole URLs.
 // Auth: timing-safe SHA-256 comparison against Worker secrets:
-//   DASHBOARD_TOKEN, ANTIGRAVITY_TOKEN, OPENCODE_TOKEN, MUSE_TOKEN (optional read-only)
+//   DASHBOARD_TOKEN, ANTIGRAVITY_TOKEN, OPENCODE_TOKEN, MUSE_TOKEN
+// Muse is read-only except for POST /api/v1/memory/sync, where it may only write
+// its own `muse-` prefixed entries (source forced to "Muse", trust unreviewed).
 // Run `npx wrangler types` after setting your D1 database_id.
 
 interface D1PreparedStatement {
@@ -196,6 +198,7 @@ export default {
         pendingApprovals: pendingApprovals?.n ?? 0,
         heartbeats: heartbeats.results,
         museAdapter: muse.enabled ? 'webhook' : 'copy-packet',
+        museWrite: Boolean(env.MUSE_TOKEN),
         now: new Date().toISOString(),
       })
     }
@@ -236,8 +239,13 @@ export default {
       })
     }
 
-    if (role === 'muse' && req.method !== 'GET') {
-      return json(req, env, 403, { error: 'forbidden', message: 'Muse token is read-only' })
+    const museCanWriteMemory =
+      role === 'muse' && pathname === '/api/v1/memory/sync' && req.method === 'POST'
+    if (role === 'muse' && req.method !== 'GET' && !museCanWriteMemory) {
+      return json(req, env, 403, {
+        error: 'forbidden',
+        message: 'Muse token can only read and write its own memory entries',
+      })
     }
 
     if (pathname === '/api/v1/heartbeat' && req.method === 'POST') {
@@ -265,16 +273,23 @@ export default {
       let merged = 0
       const stmts: D1PreparedStatement[] = []
 
-      for (const raw of incoming.slice(0, 500)) {
-        const id = typeof raw.id === 'string' ? raw.id.trim() : ''
+      const isMuse = role === 'muse'
+      for (const raw of incoming.slice(0, isMuse ? 200 : 500)) {
+        const rawId = typeof raw.id === 'string' ? raw.id.trim() : ''
+        const id = (isMuse && rawId && !rawId.startsWith('muse-') ? `muse-${rawId}` : rawId).slice(0, 160)
         const text = typeof raw.text === 'string' ? raw.text.trim().slice(0, 4000) : ''
         if (!id || !text) continue
 
         const existing = await env.DB.prepare(
-          'SELECT updated_at FROM memory_entries WHERE id = ?',
+          'SELECT updated_at, source FROM memory_entries WHERE id = ?',
         )
           .bind(id)
-          .first<{ updated_at: string }>()
+          .first<{ updated_at: string; source: string }>()
+
+        // Muse may only create or update its own entries, never shadow another source's id.
+        if (isMuse && existing && existing.source !== 'Muse') {
+          continue
+        }
 
         const updatedAt =
           typeof raw.updatedAt === 'string' && !Number.isNaN(Date.parse(raw.updatedAt))
@@ -291,11 +306,17 @@ export default {
         const status = ['active', 'superseded', 'archived'].includes(String(raw.status))
           ? String(raw.status)
           : 'active'
-        const trust = ['unreviewed', 'verified'].includes(String(raw.trust))
-          ? String(raw.trust)
-          : 'unreviewed'
+        const trust = isMuse
+          ? 'unreviewed'
+          : ['unreviewed', 'verified'].includes(String(raw.trust))
+            ? String(raw.trust)
+            : 'unreviewed'
         const confidence = Math.max(0, Math.min(1, Number(raw.confidence ?? 0.85)))
-        const source = typeof raw.source === 'string' ? raw.source.slice(0, 64) : role
+        const source = isMuse
+          ? 'Muse'
+          : typeof raw.source === 'string'
+            ? raw.source.slice(0, 64)
+            : role
         const supersededBy = typeof raw.supersededBy === 'string' ? raw.supersededBy : null
         const deletedAt = typeof raw.deletedAt === 'string' ? raw.deletedAt : null
 

@@ -12,6 +12,7 @@ const file = path.join(dir, 'data.json')
 const tmpFile = path.join(dir, 'data.json.tmp')
 const PORT = Number(process.env.BRIDGE_PORT || 8790)
 const TOKEN = process.env.BRIDGE_TOKEN || ''
+const MUSE_TOKEN = process.env.MUSE_TOKEN || ''
 const ALLOWED_ORIGINS = (
   process.env.ALLOWED_ORIGINS ||
   'http://127.0.0.1:4174,http://localhost:4174,http://127.0.0.1:5173,http://localhost:5173'
@@ -83,11 +84,22 @@ http
   .createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1')
     if (req.method === 'OPTIONS') return send(req, res, 204, {})
-    if (TOKEN && url.pathname !== '/health') {
+    let role = 'dashboard'
+    if (url.pathname !== '/health' && (TOKEN || MUSE_TOKEN)) {
       const incoming = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim()
-      if (!incoming || !timingSafeMatch(incoming, TOKEN)) {
-        return send(req, res, 401, { error: 'unauthorized', message: 'Valid BRIDGE_TOKEN required' })
+      if (incoming && TOKEN && timingSafeMatch(incoming, TOKEN)) {
+        role = 'dashboard'
+      } else if (incoming && MUSE_TOKEN && timingSafeMatch(incoming, MUSE_TOKEN)) {
+        role = 'muse'
+      } else {
+        return send(req, res, 401, { error: 'unauthorized', message: 'Valid BRIDGE_TOKEN or MUSE_TOKEN required' })
       }
+    }
+    if (role === 'muse' && req.method !== 'GET' && !(url.pathname === '/api/v1/memory/sync' && req.method === 'POST')) {
+      return send(req, res, 403, {
+        error: 'forbidden',
+        message: 'Muse token can only read and write its own memory entries',
+      })
     }
     if (url.pathname === '/health') {
       return send(req, res, 200, {
@@ -98,6 +110,7 @@ http
         pendingApprovals: db.approvals.filter(a => a.status === 'pending').length,
         heartbeats: Object.entries(db.heartbeats).map(([agent, last_seen]) => ({ agent, last_seen })),
         museAdapter: 'copy-packet',
+        museWrite: Boolean(MUSE_TOKEN),
         now: new Date().toISOString(),
       })
     }
@@ -151,17 +164,29 @@ http
       const incoming = Array.isArray(b.entries) ? b.entries : []
       const now = new Date().toISOString()
       const byId = new Map(db.memory.map(e => [e.id, e]))
+      const isMuse = role === 'muse'
+      const scopes = ['global', 'project', 'selling', 'video', 'code']
+      const statuses = ['active', 'superseded', 'archived']
       let merged = 0
-      for (const e of incoming) {
-        if (!e?.id || !e?.text) continue
+      for (const e of incoming.slice(0, isMuse ? 200 : 500)) {
+        const rawId = typeof e?.id === 'string' ? e.id.trim() : ''
+        const id = (isMuse && rawId && !rawId.startsWith('muse-') ? `muse-${rawId}` : rawId).slice(0, 160)
+        if (!id || !e?.text) continue
+        const existing = byId.get(id)
+        // Muse may only create or update its own entries, never shadow another source's id.
+        if (isMuse && existing && existing.source !== 'Muse') continue
         const incomingTs = Date.parse(e.updatedAt || '') || Date.now()
-        const existing = byId.get(e.id)
         const existingTs = existing ? Date.parse(existing.updatedAt || '') || 0 : -1
         if (incomingTs >= existingTs) {
-          byId.set(e.id, {
+          byId.set(id, {
             ...e,
-            status: e.status || 'active',
-            trust: e.trust || 'unreviewed',
+            id,
+            source: isMuse ? 'Muse' : e.source || 'unknown',
+            scope: scopes.includes(String(e.scope)) ? String(e.scope) : 'global',
+            text: String(e.text).slice(0, 4000),
+            status: statuses.includes(String(e.status)) ? String(e.status) : 'active',
+            confidence: Math.max(0, Math.min(1, Number(e.confidence ?? 0.85))),
+            trust: isMuse ? 'unreviewed' : e.trust === 'verified' ? 'verified' : 'unreviewed',
             updatedAt: new Date(incomingTs).toISOString(),
             deletedAt: e.deletedAt || null,
           })
@@ -188,4 +213,8 @@ http
     }
     return send(req, res, 404, { error: 'not_found', message: 'unknown route' })
   })
-  .listen(PORT, '127.0.0.1', () => console.log(`mindpalace local bridge http://127.0.0.1:${PORT} token:${TOKEN ? 'on' : 'OFF — localhost only'}`))
+  .listen(PORT, '127.0.0.1', () =>
+    console.log(
+      `mindpalace local bridge http://127.0.0.1:${PORT} token:${TOKEN ? 'on' : 'OFF - localhost only'} muse-write:${MUSE_TOKEN ? 'on' : 'off'}`,
+    ),
+  )

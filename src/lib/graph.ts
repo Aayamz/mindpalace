@@ -128,11 +128,14 @@ export function buildMindGraph(
       detail: `[${m.source} · ${m.scope} · ${m.status}] ${m.text}`,
     })
     edges.push({ from: 'hub-memory', to: nid, kind: 'hierarchy' })
-    if (m.source.toLowerCase().includes('ecc')) {
+    const source = m.source.toLowerCase()
+    if (source.includes('antigravity')) {
+      edges.push({ from: nid, to: 'agent-antigravity', kind: 'cross' })
+    } else if (source.includes('opencode') || source.includes('ecc')) {
       edges.push({ from: nid, to: 'agent-opencode', kind: 'cross' })
-    } else if (m.source.toLowerCase().includes('muse')) {
+    } else if (source.includes('muse')) {
       edges.push({ from: nid, to: 'agent-jarvis', kind: 'cross' })
-    } else if (m.source.toLowerCase().includes('sellbird')) {
+    } else if (source.includes('sellbird')) {
       edges.push({ from: nid, to: 'hub-prospects', kind: 'cross' })
     }
   })
