@@ -1,7 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { hubClient, isMixedContentBlocked } from '@/lib/hubClient'
-import { getQueuedActivity, queueActivity, removeQueuedActivity, taskActivity } from '@/lib/activity'
+import {
+  approvalActivity,
+  getQueuedActivity,
+  queueActivity,
+  removeQueuedActivity,
+  taskActivity,
+  type PendingActivity,
+} from '@/lib/activity'
 import { presenceFromHealth } from '@/lib/presence'
 import { createInitialState, hydrateState, mergeMemoryEntries } from '@/lib/store'
 import { uid } from '@/lib/utils'
@@ -114,6 +121,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     jarvis: 'copy-packet',
     antigravity: 'unknown',
     opencode: 'unknown',
+    instinct: 'unknown',
   })
   const [museAdapter, setMuseAdapter] = useState<MuseAdapterState>({
     mode: 'copy-packet',
@@ -157,19 +165,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const targetUrl = (override?.url ?? hubUrl).trim()
       const targetToken = (override?.token ?? hubToken).trim()
       if (!targetUrl) {
-        setPresence({ jarvis: 'copy-packet', antigravity: 'unknown', opencode: 'unknown' })
+        setPresence({ jarvis: 'copy-packet', antigravity: 'unknown', opencode: 'unknown', instinct: 'unknown' })
         if (!quiet) toast.error('No Hub URL set — open Hub settings to connect.')
         return
       }
       if (isMixedContentBlocked(targetUrl)) {
-        setPresence({ jarvis: 'copy-packet', antigravity: 'blocked', opencode: 'blocked' })
+        setPresence({ jarvis: 'copy-packet', antigravity: 'blocked', opencode: 'blocked', instinct: 'blocked' })
         if (!quiet) toast.error('Blocked: HTTPS page cannot call HTTP localhost. Use Cloudflare Hub.')
         return
       }
-      setPresence(p => ({ ...p, antigravity: 'checking', opencode: 'checking' }))
+      setPresence(p => ({ ...p, antigravity: 'checking', opencode: 'checking', instinct: 'checking' }))
       const res = await hubClient.health(targetUrl, targetToken)
       if (!res.ok || !res.data?.ok) {
-        setPresence({ jarvis: 'copy-packet', antigravity: 'offline', opencode: 'offline' })
+        setPresence({ jarvis: 'copy-packet', antigravity: 'offline', opencode: 'offline', instinct: 'offline' })
         if (!quiet) toast.error(res.error || 'Hub unreachable')
         return
       }
@@ -178,11 +186,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const nextPresence = presenceFromHealth(res.data)
       setPresence(nextPresence)
       if (!quiet) {
-        const online = (['antigravity', 'opencode'] as const).filter(a => nextPresence[a] === 'online')
+        const online = (['jarvis', 'antigravity', 'opencode', 'instinct'] as const).filter(
+          a => nextPresence[a] === 'online',
+        )
         if (online.length > 0) {
-          toast.success(`Hub online — ${online.join(' & ')} heartbeating`)
+          toast.success(`Hub online — ${online.join(', ')} heartbeating`)
         } else {
-          toast.success('Hub online — no agent heartbeat yet. Run node bridge/worker.mjs on your PC.')
+          toast.success('Hub online — no agent heartbeat yet. Run node bridge/connect.mjs watch on an agent machine.')
         }
       }
     },
@@ -260,7 +270,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [hubUrl, hubToken])
 
   const enqueueActivity = useCallback(
-    (event: ReturnType<typeof taskActivity>) => {
+    (event: PendingActivity) => {
       try {
         queueActivity(event)
         void flushActivityOutbox()
@@ -438,8 +448,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       approvals: s.approvals.map(a => (a.id === id ? updated : a)),
     }))
     pushApprovalToHub(updated)
+    enqueueActivity(approvalActivity('approval.approved', updated))
     toast.success('Approved — ready to send with exact wording')
-  }, [state.approvals, pushApprovalToHub])
+  }, [state.approvals, pushApprovalToHub, enqueueActivity])
 
   const rejectDraft = useCallback((id: string) => {
     const target = state.approvals.find(a => a.id === id)
@@ -451,8 +462,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       approvals: s.approvals.map(a => (a.id === id ? updated : a)),
     }))
     pushApprovalToHub(updated)
+    enqueueActivity(approvalActivity('approval.rejected', updated))
     toast('Draft sent back for edits')
-  }, [state.approvals, pushApprovalToHub])
+  }, [state.approvals, pushApprovalToHub, enqueueActivity])
 
   const markApprovalSent = useCallback(
     (id: string) => {
@@ -468,9 +480,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         approvals: s.approvals.map(a => (a.id === id ? updated : a)),
       }))
       pushApprovalToHub(updated)
+      enqueueActivity(approvalActivity('approval.sent', updated))
       toast.success('Marked sent')
     },
-    [state.approvals, pushApprovalToHub],
+    [state.approvals, pushApprovalToHub, enqueueActivity],
   )
 
   const deleteApproval = useCallback(

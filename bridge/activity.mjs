@@ -9,7 +9,9 @@ const AGENT_SOURCES = Object.freeze({
 
 const WORK_KINDS = new Set(['task', 'draft', 'note'])
 const TASK_EVENTS = new Set(['task.created', 'task.updated', 'task.completed', 'task.deleted', 'task.restored'])
-const TASK_OWNERS = new Set(['aayam', 'jarvis', 'antigravity', 'opencode'])
+const APPROVAL_EVENTS = new Set(['approval.approved', 'approval.rejected', 'approval.sent'])
+const TASK_OWNERS = new Set(['aayam', 'jarvis', 'antigravity', 'opencode', 'instinct'])
+const APPROVAL_AGENTS = new Set(['jarvis', 'antigravity', 'opencode', 'instinct'])
 const MAX_TITLE_LENGTH = 160
 const MAX_BODY_LENGTH = 20_000
 
@@ -41,12 +43,36 @@ export function createAgentSubmission(raw, role, options = {}) {
 
 export function createDashboardActivity(raw, options = {}) {
   const type = boundedText(raw?.type, 40)
-  if (!TASK_EVENTS.has(type)) throw new TypeError('Unsupported activity type')
+  if (!TASK_EVENTS.has(type) && !APPROVAL_EVENTS.has(type)) throw new TypeError('Unsupported activity type')
 
   const payload = raw?.payload && typeof raw.payload === 'object' ? raw.payload : {}
   const entityId = boundedText(raw?.entityId, 160)
   const title = boundedText(raw?.title || payload.title, MAX_TITLE_LENGTH)
-  if (!entityId || !title) throw new TypeError('A task id and title are required')
+  if (!entityId || !title) throw new TypeError('An entity id and title are required')
+
+  if (APPROVAL_EVENTS.has(type)) {
+    const requestedAgent = boundedText(raw?.agent || payload.agent, 32)
+    const agent = requestedAgent === 'muse' ? 'jarvis' : requestedAgent || 'jarvis'
+    if (!APPROVAL_AGENTS.has(agent)) throw new TypeError('Invalid approval agent')
+    const channel = boundedText(raw?.channel || payload.channel, 32)
+    const body = boundedText(raw?.body || payload.body, MAX_BODY_LENGTH)
+    const summary =
+      type === 'approval.approved'
+        ? `Approved draft: ${title}`
+        : type === 'approval.rejected'
+          ? `Draft sent back for edits: ${title}`
+          : `Marked draft sent: ${title}`
+    return {
+      id: boundedText(raw?.id, 120) || makeId(options.idFactory),
+      actor: 'Dashboard',
+      type,
+      summary,
+      entityType: 'approval',
+      entityId,
+      payload: { title, agent, ...(channel ? { channel } : {}), ...(body ? { body } : {}) },
+      createdAt: options.now || new Date().toISOString(),
+    }
+  }
 
   const owner = boundedText(raw?.owner || payload.owner, 32)
   if (owner && !TASK_OWNERS.has(owner)) throw new TypeError('Invalid task owner')

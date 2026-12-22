@@ -32,8 +32,9 @@ export function presenceFromHealth(
   }
 
   return {
-    jarvis: health.museAdapter === 'webhook' ? 'online' : 'copy-packet',
+    jarvis: isFresh('jarvis') || health.museAdapter === 'webhook' ? 'online' : 'copy-packet',
     antigravity: isFresh('antigravity') ? 'online' : 'offline',
     opencode: isFresh('opencode') ? 'online' : 'offline',
+    instinct: isFresh('instinct') ? 'online' : 'offline',
   }
 }

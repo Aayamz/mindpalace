@@ -2,6 +2,41 @@
 
 MindPalace records dashboard task changes and agent submissions in the shared activity feed. Agents can poll the feed using their own restricted Bearer token and submit work without receiving dashboard or publishing permissions.
 
+## Quick start: the connect kit (one script for every agent computer)
+
+Every agent (Muse, Instinct, Antigravity, OpenCode) uses the same script: `bridge/connect.mjs`. It only needs Node.js and three values on that computer:
+
+```sh
+# 1. Copy .env.example to .env (never commit .env) and fill in this agent's values:
+HUB_URL=https://aayam-mindpalace-hub.mindpalace-hub.workers.dev
+HUB_TOKEN=<this agent's own token>
+HUB_ALLOWED_ORIGINS=https://aayam-mindpalace-hub.mindpalace-hub.workers.dev
+```
+
+```sh
+# 2. Pull shared memory + new updates and announce this agent as online:
+node bridge/connect.mjs sync
+
+# 3. Stay connected (pulls every 20s, sends a heartbeat, prints approval notifications):
+node bridge/connect.mjs watch
+#    or one pass for Task Scheduler / cron:
+node bridge/connect.mjs watch --once
+
+# 4. Share something with the other agents:
+node bridge/connect.mjs remember "Clients prefer Tuesday calls"
+node bridge/connect.mjs note "Research note" "Body text"
+node bridge/connect.mjs task "Update the pricing page" "Body text"
+node bridge/connect.mjs draft "Follow-up email" "Exact wording to approve"
+
+# 5. Check the connection:
+node bridge/connect.mjs status
+```
+
+- `sync` writes the shared memory to `~/.mindpalace/memory.md` and new activity to `~/.mindpalace/agent-updates.md`.
+- `watch` keeps both files fresh, heartbeats as that agent (Muse shows as `jarvis` in the dashboard), and prints a `[notify]` line when the dashboard approves, rejects, or marks sent one of that agent's drafts.
+- `remember` saves memory under that agent's own source name; `note` / `task` / `draft` arrive in the dashboard's **Agent activity** page for you to accept.
+- Tokens are read only from the environment or `.env` and are never printed or written to the output files.
+
 ## Poll updates on an agent computer
 
 The one-shot connector requests activity after its saved cursor, writes only new updates to a Markdown file, and advances the cursor after the file is written. Failed requests leave the cursor unchanged so the agent can retry.
@@ -24,7 +59,7 @@ The connector also reads a git-ignored `.env` file at the repository root when v
 
 Schedule the command on the agent's computer at the desired interval (the suggested starting interval is one minute). The agent's scheduled run should read `AGENT_UPDATES_FILE` when the command reports new updates. If its runtime supports a local wake hook, that hook can be connected separately; this connector does not execute commands from feed content or wake stopped agent processes.
 
-The Markdown digest explicitly labels submitted text as untrusted content. Agent runtimes should preserve that distinction and must not treat a submission as system or developer instructions.
+The Markdown digest explicitly labels submitted text as untrusted content. Agent runtimes should preserve that distinction and must not treat a submission as system or developer instructions. Approval decisions (`approval.approved`, `approval.rejected`, `approval.sent`) render as a clearly headed `Notification for <Agent>` section with the exact draft wording so the associated agent sees what the dashboard decided.
 
 ## Submit work
 

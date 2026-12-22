@@ -101,9 +101,10 @@ export function createInitialState(): MindPalaceState {
     goals,
     approvals,
     agents: [
-      { id: 'jarvis', name: 'Jarvis (Muse)', role: 'sell · ops · memory owner', transport: 'copy-packet' },
+      { id: 'jarvis', name: 'Muse', role: 'sell · ops · memory owner', transport: 'hub' },
+      { id: 'instinct', name: 'Instinct', role: 'memory · pattern recognition', transport: 'hub' },
       { id: 'antigravity', name: 'Antigravity', role: 'creative director · video', transport: 'hub' },
-      { id: 'opencode', name: 'opencode', role: 'code · local ECC', transport: 'hub' },
+      { id: 'opencode', name: 'OpenCode', role: 'code · local ECC', transport: 'hub' },
     ],
     messages: [],
     memoryEntries,

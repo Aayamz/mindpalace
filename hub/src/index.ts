@@ -320,16 +320,24 @@ export default {
 
     const agentReadAllowed =
       req.method === 'GET' &&
-      ['/api/v1/activity', '/api/v1/memory', '/api/v1/packet'].includes(pathname)
+      ['/api/v1/activity', '/api/v1/memory', '/api/v1/packet', '/api/v1/whoami'].includes(pathname)
     const agentWriteAllowed =
       req.method === 'POST' &&
       role !== 'dashboard' &&
-      ((pathname === '/api/v1/memory/sync' && Boolean(roleSource(role))) || pathname === '/api/v1/work-items')
+      ((pathname === '/api/v1/memory/sync' && Boolean(roleSource(role))) ||
+        pathname === '/api/v1/work-items' ||
+        (pathname === '/api/v1/heartbeat' && Boolean(roleSource(role))))
     if (role !== 'dashboard' && !agentReadAllowed && !agentWriteAllowed) {
       return json(req, env, 403, {
         error: 'forbidden',
-        message: 'Agent credentials may only read activity and memory, sync memory, or submit work items',
+        message: 'Agent credentials may only read activity and memory, sync memory, heartbeat, or submit work items',
       })
+    }
+
+    if (pathname === '/api/v1/whoami' && req.method === 'GET') {
+      const agent = role === 'muse' ? 'jarvis' : role
+      const name = role === 'muse' ? 'Muse' : role === 'opencode' ? 'OpenCode' : role === 'antigravity' ? 'Antigravity' : role === 'instinct' ? 'Instinct' : 'Dashboard'
+      return json(req, env, 200, { ok: true, role, agent, name })
     }
 
     if (pathname === '/api/v1/activity' && req.method === 'GET') {
@@ -361,9 +369,13 @@ export default {
         entityId?: string
         title?: string
         owner?: string
-        payload?: { title?: string; owner?: string }
+        channel?: string
+        agent?: string
+        body?: string
+        payload?: { title?: string; owner?: string; channel?: string; agent?: string; body?: string }
       }>(req)
-      const allowedTypes = new Set(['task.created', 'task.updated', 'task.completed', 'task.deleted', 'task.restored'])
+      const taskTypes = new Set(['task.created', 'task.updated', 'task.completed', 'task.deleted', 'task.restored'])
+      const approvalTypes = new Set(['approval.approved', 'approval.rejected', 'approval.sent'])
       const id = typeof body?.id === 'string' ? body.id.trim().slice(0, 120) : ''
       const type = typeof body?.type === 'string' ? body.type : ''
       const entityId = typeof body?.entityId === 'string' ? body.entityId.trim().slice(0, 160) : ''
@@ -372,41 +384,75 @@ export default {
         : typeof body?.payload?.title === 'string'
           ? body.payload.title.trim().slice(0, 160)
           : ''
-      const owner = typeof body?.owner === 'string'
-        ? body.owner.trim().slice(0, 32)
-        : typeof body?.payload?.owner === 'string'
-          ? body.payload.owner.trim().slice(0, 32)
-          : ''
-      if (!allowedTypes.has(type) || !entityId || !title) {
-        return json(req, env, 400, { error: 'bad_request', message: 'Valid task activity, entityId, and title are required' })
-      }
-      if (owner && !['aayam', 'jarvis', 'antigravity', 'opencode'].includes(owner)) {
-        return json(req, env, 400, { error: 'bad_request', message: 'Invalid task owner' })
+      if (!(taskTypes.has(type) || approvalTypes.has(type)) || !entityId || !title) {
+        return json(req, env, 400, { error: 'bad_request', message: 'Valid activity type, entityId, and title are required' })
       }
       const existing = id
         ? await env.DB.prepare('SELECT * FROM activity_events WHERE id = ?').bind(id).first<ActivityRow>()
         : null
       if (existing) return json(req, env, 200, { ok: true, event: mapActivityRow(existing), duplicate: true })
 
+      let summary: string
+      let entityType: string
+      let payload: Record<string, unknown>
+      if (approvalTypes.has(type)) {
+        const requestedAgent = typeof body?.agent === 'string'
+          ? body.agent.trim().slice(0, 32)
+          : typeof body?.payload?.agent === 'string'
+            ? body.payload.agent.trim().slice(0, 32)
+            : ''
+        const agent = requestedAgent === 'muse' ? 'jarvis' : requestedAgent || 'jarvis'
+        if (!['jarvis', 'instinct', 'antigravity', 'opencode'].includes(agent)) {
+          return json(req, env, 400, { error: 'bad_request', message: 'Invalid approval agent' })
+        }
+        const channel = typeof body?.channel === 'string'
+          ? body.channel.trim().slice(0, 32)
+          : typeof body?.payload?.channel === 'string'
+            ? body.payload.channel.trim().slice(0, 32)
+            : ''
+        const text = typeof body?.body === 'string'
+          ? body.body.trim().slice(0, 20_000)
+          : typeof body?.payload?.body === 'string'
+            ? body.payload.body.trim().slice(0, 20_000)
+            : ''
+        summary =
+          type === 'approval.approved'
+            ? `Approved draft: ${title}`
+            : type === 'approval.rejected'
+              ? `Draft sent back for edits: ${title}`
+              : `Marked draft sent: ${title}`
+        entityType = 'approval'
+        payload = { title, agent, ...(channel ? { channel } : {}), ...(text ? { body: text } : {}) }
+      } else {
+        const owner = typeof body?.owner === 'string'
+          ? body.owner.trim().slice(0, 32)
+          : typeof body?.payload?.owner === 'string'
+            ? body.payload.owner.trim().slice(0, 32)
+            : ''
+        if (owner && !['aayam', 'jarvis', 'antigravity', 'opencode', 'instinct'].includes(owner)) {
+          return json(req, env, 400, { error: 'bad_request', message: 'Invalid task owner' })
+        }
+        const action = type.split('.')[1]
+        const verb =
+          action === 'created'
+            ? 'created'
+            : action === 'completed'
+              ? 'completed'
+              : action === 'deleted'
+                ? 'deleted'
+                : action === 'restored'
+                  ? 'restored'
+                  : 'updated'
+        summary = `Task ${verb}: ${title}`
+        entityType = 'task'
+        payload = owner ? { title, owner } : { title }
+      }
       const idValue = id || `event-${crypto.randomUUID()}`
-      const action = type.split('.')[1]
-      const verb =
-        action === 'created'
-          ? 'created'
-          : action === 'completed'
-            ? 'completed'
-            : action === 'deleted'
-              ? 'deleted'
-              : action === 'restored'
-                ? 'restored'
-                : 'updated'
-      const summary = `Task ${verb}: ${title}`
       const createdAt = new Date().toISOString()
-      const payload = owner ? { title, owner } : { title }
       await env.DB.prepare(
         'INSERT OR IGNORE INTO activity_events (id, actor, type, summary, entity_type, entity_id, payload_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       )
-        .bind(idValue, 'Dashboard', type, summary, 'task', entityId, JSON.stringify(payload), createdAt)
+        .bind(idValue, 'Dashboard', type, summary, entityType, entityId, JSON.stringify(payload), createdAt)
         .run()
       const row = await env.DB.prepare('SELECT * FROM activity_events WHERE id = ?').bind(idValue).first<ActivityRow>()
       if (!row) return json(req, env, 500, { error: 'storage_error', message: 'Could not save activity event' })
@@ -470,8 +516,10 @@ export default {
 
     if (pathname === '/api/v1/heartbeat' && req.method === 'POST') {
       const body = await readJson<{ agent?: string; meta?: Record<string, unknown> }>(req)
-      const agent = body?.agent || role
-      if (!['antigravity', 'opencode', 'jarvis'].includes(agent)) {
+      // Agents may only heartbeat as themselves; Muse is shown as Jarvis in the dashboard.
+      const selfAgent = role === 'dashboard' ? '' : role === 'muse' ? 'jarvis' : role
+      const agent = selfAgent || body?.agent || role
+      if (!['antigravity', 'opencode', 'jarvis', 'instinct'].includes(agent)) {
         return json(req, env, 400, { error: 'bad_request', message: 'Invalid agent' })
       }
       await env.DB.prepare(
@@ -576,7 +624,7 @@ export default {
       if (!body?.agent || !body?.text) {
         return json(req, env, 400, { error: 'bad_request', message: 'agent and text required' })
       }
-      if (!['jarvis', 'antigravity', 'opencode'].includes(body.agent)) {
+      if (!['jarvis', 'antigravity', 'opencode', 'instinct'].includes(body.agent)) {
         return json(req, env, 400, { error: 'bad_request', message: 'invalid agent' })
       }
       const now = new Date().toISOString()

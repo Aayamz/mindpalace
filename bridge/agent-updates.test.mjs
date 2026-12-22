@@ -148,6 +148,52 @@ test('agent sync requires an explicit hub URL and scoped token', async () => {
   await assert.rejects(() => syncAgentUpdates({ hubUrl: 'https://hub.example', token: '' }), /HUB_TOKEN/)
 })
 
+test('approval decisions render as a clear notification for the associated agent', async t => {
+  const files = tempFiles()
+  t.after(() => fs.rmSync(files.root, { recursive: true, force: true }))
+  const approvalEvent = {
+    cursor: 11,
+    id: 'event-approval-1',
+    actor: 'Dashboard',
+    type: 'approval.approved',
+    summary: 'Approved draft: Outreach follow-up',
+    entityType: 'approval',
+    entityId: 'agent-jarvis-draft-1',
+    payload: { title: 'Outreach follow-up', agent: 'jarvis', channel: 'email', body: 'Hi Priya, following up.' },
+    createdAt: '2026-12-22T12:05:00.000Z',
+  }
+  const otherAgentEvent = {
+    ...approvalEvent,
+    cursor: 12,
+    id: 'event-approval-2',
+    entityId: 'agent-opencode-draft-2',
+    payload: { title: 'Code note', agent: 'opencode', body: 'Refactor later.' },
+  }
+
+  const museResult = await syncAgentUpdates({
+    hubUrl: 'https://hub.example',
+    allowedOrigins: 'https://hub.example',
+    token: 'agent-secret',
+    agent: 'jarvis',
+    stateFile: files.stateFile,
+    outputFile: files.outputFile,
+    fetchImpl: async () =>
+      new Response(JSON.stringify({ events: [approvalEvent, otherAgentEvent], nextCursor: 12, hasMore: false }), {
+        status: 200,
+      }),
+  })
+
+  assert.equal(museResult.count, 2)
+  assert.deepEqual(museResult.notifications, [
+    { type: 'approval.approved', title: 'Outreach follow-up', entityId: 'agent-jarvis-draft-1' },
+  ])
+  const updates = fs.readFileSync(files.outputFile, 'utf8')
+  assert.match(updates, /## Notification for Muse: Draft approved/)
+  assert.match(updates, /Exact wording/)
+  assert.match(updates, /Hi Priya, following up\./)
+  assert.match(updates, /## Notification for OpenCode: Draft approved/)
+})
+
 test('env loader reads .env values without overriding existing environment variables', t => {
   const files = tempFiles()
   t.after(() => fs.rmSync(files.root, { recursive: true, force: true }))

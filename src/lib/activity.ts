@@ -1,6 +1,14 @@
-import type { HubActivityEvent, HubActivityType, Task } from '@/types/domain'
+import type { AgentId, ApprovalItem, HubActivityEvent, HubActivityType, Task } from '@/types/domain'
 
 const OUTBOX_KEY = 'mindpalace-activity-outbox-v1'
+export type TaskActivityType =
+  | 'task.created'
+  | 'task.updated'
+  | 'task.completed'
+  | 'task.deleted'
+  | 'task.restored'
+export type ApprovalActivityType = 'approval.approved' | 'approval.rejected' | 'approval.sent'
+
 const HUB_EVENT_TYPES = new Set<HubActivityType>([
   'task.created',
   'task.updated',
@@ -8,6 +16,9 @@ const HUB_EVENT_TYPES = new Set<HubActivityType>([
   'task.deleted',
   'task.restored',
   'work.submitted',
+  'approval.approved',
+  'approval.rejected',
+  'approval.sent',
 ])
 const TASK_EVENT_TYPES = new Set<HubActivityType>([
   'task.created',
@@ -15,6 +26,11 @@ const TASK_EVENT_TYPES = new Set<HubActivityType>([
   'task.completed',
   'task.deleted',
   'task.restored',
+])
+const APPROVAL_EVENT_TYPES = new Set<HubActivityType>([
+  'approval.approved',
+  'approval.rejected',
+  'approval.sent',
 ])
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
@@ -64,7 +80,7 @@ function createId(): string {
 }
 
 export function taskActivity(
-  type: Exclude<HubActivityType, 'work.submitted'>,
+  type: TaskActivityType,
   task: Pick<Task, 'id' | 'text' | 'owner'>,
   createdAt = new Date().toISOString(),
 ): PendingActivity {
@@ -93,17 +109,59 @@ export function taskActivity(
   }
 }
 
+/** Which agent a dashboard draft belongs to (agent-submitted drafts carry the role in their id). */
+export function approvalAgent(approval: Pick<ApprovalItem, 'id'>): AgentId {
+  const id = approval.id.toLowerCase()
+  if (id.startsWith('agent-instinct-')) return 'instinct'
+  if (id.startsWith('agent-antigravity-')) return 'antigravity'
+  if (id.startsWith('agent-opencode-')) return 'opencode'
+  return 'jarvis'
+}
+
+export function approvalActivity(
+  type: ApprovalActivityType,
+  approval: Pick<ApprovalItem, 'id' | 'title' | 'channel' | 'draftText'>,
+  agent: AgentId = approvalAgent(approval),
+  createdAt = new Date().toISOString(),
+): PendingActivity {
+  if (!APPROVAL_EVENT_TYPES.has(type)) throw new TypeError('Unsupported approval activity type')
+  const title = approval.title.trim().slice(0, 160)
+  const summary =
+    type === 'approval.approved'
+      ? `Approved draft: ${title}`
+      : type === 'approval.rejected'
+        ? `Draft sent back for edits: ${title}`
+        : `Marked draft sent: ${title}`
+  return {
+    id: createId(),
+    actor: 'Dashboard',
+    type,
+    summary,
+    entityType: 'approval',
+    entityId: approval.id,
+    payload: {
+      title,
+      agent,
+      channel: approval.channel,
+      body: approval.draftText.trim().slice(0, 20_000),
+    },
+    createdAt,
+  }
+}
+
 function isPendingActivity(value: unknown): value is PendingActivity {
   if (!value || typeof value !== 'object') return false
   const event = value as Partial<PendingActivity>
   const payload = event.payload
+  const isTask = TASK_EVENT_TYPES.has(event.type as HubActivityType)
+  const isApproval = APPROVAL_EVENT_TYPES.has(event.type as HubActivityType)
   return (
     typeof event.id === 'string' &&
     Boolean(event.id.trim()) &&
     event.actor === 'Dashboard' &&
     typeof event.type === 'string' &&
-    TASK_EVENT_TYPES.has(event.type as HubActivityType) &&
-    event.entityType === 'task' &&
+    (isTask || isApproval) &&
+    event.entityType === (isTask ? 'task' : 'approval') &&
     typeof event.entityId === 'string' &&
     Boolean(event.entityId.trim()) &&
     typeof event.summary === 'string' &&

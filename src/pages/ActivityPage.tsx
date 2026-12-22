@@ -13,6 +13,7 @@ const OWNER_BY_SOURCE: Record<string, AgentId> = {
   Muse: 'jarvis',
   Antigravity: 'antigravity',
   OpenCode: 'opencode',
+  Instinct: 'instinct',
 }
 
 function eventIcon(event: HubActivityEvent) {
@@ -20,6 +21,7 @@ function eventIcon(event: HubActivityEvent) {
     const kind = event.payload.kind
     return kind === 'task' ? ListTodo : kind === 'draft' ? FileText : MessageSquareText
   }
+  if (event.type.startsWith('approval.')) return FileText
   return Check
 }
 
@@ -218,7 +220,7 @@ export function ActivityPage() {
                       <span className="font-mono text-[10px] text-muted">{shortTime(event.createdAt)}</span>
                     </div>
                     <p className="mt-1 text-[11px] text-muted">From {event.actor}</p>
-                    {event.type === 'work.submitted' && (
+                    {(event.type === 'work.submitted' || event.type.startsWith('approval.')) && (
                       <div className="mt-3 whitespace-pre-wrap break-words rounded-lg border border-line bg-surface-2/50 p-3 text-[12.5px] leading-relaxed text-ink [overflow-wrap:anywhere]">
                         {payloadText(event, 'body')}
                       </div>

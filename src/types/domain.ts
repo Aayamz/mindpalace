@@ -1,6 +1,6 @@
 export type ViewKey = 'overview' | 'sphere' | 'memory' | 'pipeline' | 'prospects' | 'talk' | 'activity'
 
-export type AgentId = 'jarvis' | 'antigravity' | 'opencode'
+export type AgentId = 'jarvis' | 'antigravity' | 'opencode' | 'instinct'
 export type PresenceState = 'unknown' | 'checking' | 'online' | 'offline' | 'blocked' | 'copy-packet'
 
 export type MemoryScope = 'global' | 'project' | 'selling' | 'video' | 'code'
@@ -83,6 +83,9 @@ export type HubActivityType =
   | 'task.deleted'
   | 'task.restored'
   | 'work.submitted'
+  | 'approval.approved'
+  | 'approval.rejected'
+  | 'approval.sent'
 
 export interface HubActivityEvent {
   cursor: number

@@ -19,11 +19,12 @@ describe('presenceFromHealth', () => {
         heartbeats: [
           { agent: 'antigravity', last_seen: iso(-10_000) },
           { agent: 'opencode', last_seen: iso(-HEARTBEAT_FRESH_MS + 1) },
+          { agent: 'instinct', last_seen: iso(-1_000) },
         ],
       }),
       NOW,
     )
-    expect(result).toEqual({ jarvis: 'copy-packet', antigravity: 'online', opencode: 'online' })
+    expect(result).toEqual({ jarvis: 'copy-packet', antigravity: 'online', opencode: 'online', instinct: 'online' })
   })
 
   it('marks stale heartbeats offline', () => {
@@ -32,11 +33,12 @@ describe('presenceFromHealth', () => {
         heartbeats: [
           { agent: 'antigravity', last_seen: iso(-HEARTBEAT_FRESH_MS - 1) },
           { agent: 'opencode', last_seen: iso(-10 * 60_000) },
+          { agent: 'instinct', last_seen: iso(-10 * 60_000) },
         ],
       }),
       NOW,
     )
-    expect(result).toEqual({ jarvis: 'copy-packet', antigravity: 'offline', opencode: 'offline' })
+    expect(result).toEqual({ jarvis: 'copy-packet', antigravity: 'offline', opencode: 'offline', instinct: 'offline' })
   })
 
   it('marks missing or malformed heartbeats offline', () => {
@@ -44,12 +46,17 @@ describe('presenceFromHealth', () => {
       health({ heartbeats: [{ agent: 'antigravity', last_seen: 'not-a-date' }] }),
       NOW,
     )
-    expect(result).toEqual({ jarvis: 'copy-packet', antigravity: 'offline', opencode: 'offline' })
+    expect(result).toEqual({ jarvis: 'copy-packet', antigravity: 'offline', opencode: 'offline', instinct: 'offline' })
   })
 
-  it('shows Jarvis online only when the Muse webhook adapter is active', () => {
+  it('shows Muse online when its heartbeat is fresh or the webhook adapter is active', () => {
     expect(presenceFromHealth(health({ museAdapter: 'webhook' }), NOW).jarvis).toBe('online')
     expect(presenceFromHealth(health({ museAdapter: 'copy-packet' }), NOW).jarvis).toBe('copy-packet')
+    const fresh = presenceFromHealth(
+      health({ heartbeats: [{ agent: 'jarvis', last_seen: iso(-5_000) }] }),
+      NOW,
+    )
+    expect(fresh.jarvis).toBe('online')
   })
 
   it('ignores heartbeats stamped in the future beyond one interval', () => {
