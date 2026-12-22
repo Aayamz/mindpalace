@@ -39,6 +39,11 @@ const SOURCE_INFO: Array<{ match: string; label: string; why: string }> = [
     why: 'Muse wrote this into MindPalace so it stays part of your shared plans and operating rules.',
   },
   {
+    match: 'instinct',
+    label: 'Instinct',
+    why: 'Instinct wrote this into MindPalace so patterns and lessons it spots stay in your shared memory.',
+  },
+  {
     match: 'sellbird',
     label: 'Sellbird',
     why: 'It was pulled from Sellbird so sales context sits next to your plans and approvals.',
@@ -209,9 +214,10 @@ export function explainMemory(m: MemoryEntry): NodeExplanation {
 }
 
 function agentName(id: AgentId | 'aayam'): string {
-  if (id === 'jarvis') return 'Jarvis (Muse)'
+  if (id === 'jarvis') return 'Muse'
   if (id === 'antigravity') return 'Antigravity'
   if (id === 'opencode') return 'OpenCode'
+  if (id === 'instinct') return 'Instinct'
   return 'you'
 }
 
@@ -263,14 +269,14 @@ function explainHub(node: SphereNode, state: MindPalaceState): NodeExplanation |
         importance: 'Pending approvals block sending, so this cluster shows what is waiting on you.',
         details: [`${openTasks.length} open tasks`, `${pendingApprovals.length} pending approvals`],
       }
-    case 'hub-agents':
+    case 'global-mind':
       return {
-        eyebrow: 'Cluster · Agents',
-        title: 'Your AI team',
-        what: 'Jarvis (Muse), Antigravity, and OpenCode.',
-        why: 'They share context through the MindPalace hub.',
-        importance: 'When they are online and synced, each one knows what the others have learned.',
-        details: ['Agents: jarvis, antigravity, opencode'],
+        eyebrow: 'Cluster · Global Mind',
+        title: 'One shared mind for all four agents',
+        what: 'The central memory that Muse, Instinct, OpenCode, and Antigravity read from and write to.',
+        why: 'Every agent connects here so a decision made in one place is visible everywhere else.',
+        importance: 'This is what keeps your agents on the same page instead of each one working from its own notes.',
+        details: ['Connected agents: Muse, Instinct, OpenCode, Antigravity'],
       }
     case 'hub-video':
       return {

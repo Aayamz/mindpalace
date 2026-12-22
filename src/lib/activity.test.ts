@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getQueuedActivity, isHubActivityPage, queueActivity, removeQueuedActivity, taskActivity } from '@/lib/activity'
+import {
+  approvalActivity,
+  approvalAgent,
+  getQueuedActivity,
+  isHubActivityPage,
+  queueActivity,
+  removeQueuedActivity,
+  taskActivity,
+} from '@/lib/activity'
 import type { PendingActivity } from '@/lib/activity'
 
 function memoryStorage(): Storage {
@@ -67,6 +75,63 @@ describe('activity outbox', () => {
       createdAt: '2026-12-22T12:00:00.000Z',
     })
     expect(item.id).toBeTruthy()
+  })
+
+  it('creates approval activity addressed to the agent that owns the draft', () => {
+    const base = {
+      id: 'agent-instinct-draft-1',
+      title: 'Outreach follow-up',
+      channel: 'email' as const,
+      draftText: 'Hi Priya, following up on our chat.',
+    }
+    expect(approvalAgent(base)).toBe('instinct')
+    expect(approvalAgent({ id: 'agent-antigravity-draft-2' })).toBe('antigravity')
+    expect(approvalAgent({ id: 'agent-opencode-draft-3' })).toBe('opencode')
+    expect(approvalAgent({ id: 'apr_batch1' })).toBe('jarvis')
+
+    const approved = approvalActivity('approval.approved', base, undefined, '2026-12-22T12:00:00.000Z')
+    expect(approved).toMatchObject({
+      actor: 'Dashboard',
+      type: 'approval.approved',
+      summary: 'Approved draft: Outreach follow-up',
+      entityType: 'approval',
+      entityId: 'agent-instinct-draft-1',
+      payload: {
+        title: 'Outreach follow-up',
+        agent: 'instinct',
+        channel: 'email',
+        body: 'Hi Priya, following up on our chat.',
+      },
+      createdAt: '2026-12-22T12:00:00.000Z',
+    })
+    expect(approvalActivity('approval.rejected', base).summary).toBe('Draft sent back for edits: Outreach follow-up')
+    expect(approvalActivity('approval.sent', base).summary).toBe('Marked draft sent: Outreach follow-up')
+    expect(() => approvalActivity('task.created' as never, base)).toThrow('Unsupported approval activity type')
+  })
+
+  it('validates approval events in activity pages and the outbox', () => {
+    const approvalEvent = {
+      cursor: 5,
+      id: 'event-approval-1',
+      actor: 'Dashboard',
+      type: 'approval.approved',
+      summary: 'Approved draft: Outreach follow-up',
+      entityType: 'approval',
+      entityId: 'agent-jarvis-draft-1',
+      payload: { title: 'Outreach follow-up', agent: 'jarvis', body: 'Hello' },
+      createdAt: '2026-12-22T12:00:00.000Z',
+    }
+    expect(isHubActivityPage({ events: [approvalEvent], nextCursor: 5, hasMore: false })).toBe(true)
+
+    const storage = memoryStorage()
+    const queued = approvalActivity('approval.approved', {
+      id: 'agent-jarvis-draft-1',
+      title: 'Outreach follow-up',
+      channel: 'agent',
+      draftText: 'Hello',
+    })
+    queueActivity(queued, storage)
+    expect(getQueuedActivity(storage).map(item => item.type)).toEqual(['approval.approved'])
   })
 
   it('uses a fallback id when randomUUID is unavailable and covers lifecycle summaries', () => {

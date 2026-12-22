@@ -142,11 +142,12 @@ const server = http.createServer(async (req, res) => {
     }
     const agentReadAllowed =
       req.method === 'GET' &&
-      ['/api/v1/activity', '/api/v1/memory', '/api/v1/packet'].includes(url.pathname)
+      ['/api/v1/activity', '/api/v1/memory', '/api/v1/packet', '/api/v1/whoami'].includes(url.pathname)
     const agentWriteAllowed =
       req.method === 'POST' &&
       ((url.pathname === '/api/v1/memory/sync' && ['muse', 'antigravity', 'opencode', 'instinct'].includes(role)) ||
-        (url.pathname === '/api/v1/work-items' && ['muse', 'antigravity', 'opencode', 'instinct'].includes(role)))
+        (url.pathname === '/api/v1/work-items' && ['muse', 'antigravity', 'opencode', 'instinct'].includes(role)) ||
+        (url.pathname === '/api/v1/heartbeat' && ['muse', 'antigravity', 'opencode', 'instinct'].includes(role)))
     if (role !== 'dashboard' && !agentReadAllowed && !agentWriteAllowed) {
       return send(req, res, 403, {
         error: 'forbidden',
@@ -157,7 +158,7 @@ const server = http.createServer(async (req, res) => {
       return send(req, res, 200, {
         ok: true,
         service: 'aayam-mindpalace-local',
-        agents: ['jarvis', 'antigravity', 'opencode'],
+        agents: ['jarvis', 'antigravity', 'opencode', 'instinct'],
         queued: db.messages.filter(m => m.status === 'queued').length,
         pendingApprovals: db.approvals.filter(a => a.status === 'pending').length,
         heartbeats: Object.entries(db.heartbeats).map(([agent, last_seen]) => ({ agent, last_seen })),
@@ -166,12 +167,32 @@ const server = http.createServer(async (req, res) => {
         now: new Date().toISOString(),
       })
     }
+    if (url.pathname === '/api/v1/whoami' && req.method === 'GET') {
+      const agent = role === 'muse' ? 'jarvis' : role
+      const name =
+        role === 'muse' || role === 'jarvis'
+          ? 'Muse'
+          : role === 'opencode'
+            ? 'OpenCode'
+            : role === 'antigravity'
+              ? 'Antigravity'
+              : role === 'instinct'
+                ? 'Instinct'
+                : 'Dashboard'
+      return send(req, res, 200, { ok: true, role, agent, name })
+    }
     if (url.pathname === '/api/v1/heartbeat' && req.method === 'POST') {
       const b = await body(req)
       if (b === null) return send(req, res, 413, { error: 'too_large', message: 'Request body exceeds the 2 MB limit' })
-      if (b.agent) db.heartbeats[b.agent] = new Date().toISOString()
+      // Agents may only heartbeat as themselves; Muse is shown as Jarvis in the dashboard.
+      const selfAgent = role === 'dashboard' ? '' : role === 'muse' ? 'jarvis' : role
+      const agent = selfAgent || b.agent
+      if (!['antigravity', 'opencode', 'jarvis', 'instinct'].includes(agent)) {
+        return send(req, res, 400, { error: 'bad_request', message: 'Invalid agent' })
+      }
+      db.heartbeats[agent] = new Date().toISOString()
       if (!persist(req, res)) return
-      return send(req, res, 200, { ok: true, lastSeen: new Date().toISOString() })
+      return send(req, res, 200, { ok: true, agent, lastSeen: new Date().toISOString() })
     }
     if (url.pathname === '/api/v1/messages' && req.method === 'POST') {
       const b = await body(req)

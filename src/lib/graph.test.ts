@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { buildMindGraph } from '@/lib/graph'
 import { createInitialState } from '@/lib/store'
-import type { PresenceState } from '@/types/domain'
+import type { AgentId, PresenceState } from '@/types/domain'
 
-const PRESENCE: Record<'jarvis' | 'antigravity' | 'opencode', PresenceState> = {
+const PRESENCE: Record<AgentId, PresenceState> = {
   jarvis: 'copy-packet',
   antigravity: 'online',
   opencode: 'offline',
+  instinct: 'offline',
 }
 
 describe('buildMindGraph', () => {
@@ -28,13 +29,27 @@ describe('buildMindGraph', () => {
       'hub-memory',
       'hub-prospects',
       'hub-tasks',
-      'hub-agents',
+      'global-mind',
       'hub-video',
       'hub-schedule',
       'hub-goals',
       'hub-money',
     ])
     expect(nodes.some(n => n.id === 'money-year')).toBe(true)
+  })
+
+  it('joins all four agent neurons to one Global Mind neuron', () => {
+    const { nodes, edges } = buildMindGraph(createInitialState(), PRESENCE)
+    const mind = nodes.find(n => n.id === 'global-mind')!
+    expect(mind.isHub).toBe(true)
+    expect(mind.label).toBe('Global Mind')
+
+    const agents = nodes.filter(n => n.metaKind === 'agent')
+    expect(agents.map(a => a.metaId).sort()).toEqual(['antigravity', 'instinct', 'jarvis', 'opencode'])
+    for (const agent of agents) {
+      expect(edges.some(e => e.from === 'global-mind' && e.to === agent.id)).toBe(true)
+    }
+    expect(edges.some(e => e.to === 'hub-agents' || e.from === 'hub-agents')).toBe(false)
   })
 
   it('links ECC memory nodes to opencode and flags pending approvals', () => {

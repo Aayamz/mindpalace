@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   Bot,
+  Brain,
   CheckCircle2,
   Clapperboard,
   Clock3,
@@ -24,6 +25,7 @@ const AGENT_ICON: Record<AgentId, typeof Bot> = {
   jarvis: Bot,
   antigravity: Clapperboard,
   opencode: Code2,
+  instinct: Brain,
 }
 
 export function TalkPage() {

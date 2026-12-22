@@ -68,12 +68,12 @@ export function buildMindGraph(
       detail: `${openTasks.length} open tasks · ${pendingApprovals.length} drafts awaiting exact-word approval.`,
     },
     {
-      id: 'hub-agents',
-      label: 'Agents (3)',
+      id: 'global-mind',
+      label: 'Global Mind',
       branch: 'agents',
       isHub: true,
-      weight: 2.0,
-      detail: 'Jarvis (Muse), Antigravity (Video/UI), and opencode (Local ECC) connected via Cloud Hub.',
+      weight: 2.6,
+      detail: 'One shared mind joining Muse, Instinct, Antigravity, and OpenCode. Each agent neuron reads from and writes to it.',
     },
     {
       id: 'hub-video',
@@ -111,7 +111,7 @@ export function buildMindGraph(
   )
 
   // Hub backbone ring
-  const hubIds = ['hub-memory', 'hub-prospects', 'hub-tasks', 'hub-agents', 'hub-video', 'hub-schedule', 'hub-goals', 'hub-money']
+  const hubIds = ['hub-memory', 'hub-prospects', 'hub-tasks', 'global-mind', 'hub-video', 'hub-schedule', 'hub-goals', 'hub-money']
   hubIds.forEach((id, idx) => {
     edges.push({ from: id, to: hubIds[(idx + 1) % hubIds.length], kind: 'cross' })
   })
@@ -136,6 +136,8 @@ export function buildMindGraph(
       edges.push({ from: nid, to: 'agent-opencode', kind: 'cross' })
     } else if (source.includes('muse')) {
       edges.push({ from: nid, to: 'agent-jarvis', kind: 'cross' })
+    } else if (source.includes('instinct')) {
+      edges.push({ from: nid, to: 'agent-instinct', kind: 'cross' })
     } else if (source.includes('sellbird')) {
       edges.push({ from: nid, to: 'hub-prospects', kind: 'cross' })
     }
@@ -201,21 +203,21 @@ export function buildMindGraph(
     }
   })
 
-  // Agents
+  // Agents — four agent neurons joined to one Global Mind
   state.agents.forEach(a => {
     const nid = `agent-${a.id}`
     const p = presence[a.id] || 'unknown'
     nodes.push({
       id: nid,
-      label: `${a.name.split(' ')[0]} · ${p}`,
+      label: `${a.name} · ${p}`,
       branch: 'agents',
-      weight: 1.4,
+      weight: 1.6,
       alert: p === 'offline' || p === 'blocked',
       metaKind: 'agent',
       metaId: a.id,
       detail: `${a.name} — ${a.role} · status: ${p}`,
     })
-    edges.push({ from: 'hub-agents', to: nid, kind: 'hierarchy' })
+    edges.push({ from: 'global-mind', to: nid, kind: 'cross' })
   })
 
   // Video slate

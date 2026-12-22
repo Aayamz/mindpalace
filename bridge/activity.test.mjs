@@ -107,7 +107,63 @@ test('dashboard activity accepts the client activity-envelope payload shape with
 
 test('dashboard activity rejects unsupported event types and missing task identity', () => {
   assert.throws(() => createDashboardActivity({ type: 'memory.deleted', entityId: 'x', title: 'x' }, fixed), /type/)
-  assert.throws(() => createDashboardActivity({ type: 'task.completed', entityId: '', title: 'x' }, fixed), /task/)
+  assert.throws(() => createDashboardActivity({ type: 'task.completed', entityId: '', title: 'x' }, fixed), /entity id and title/)
+})
+
+test('dashboard approval activity records the target agent, channel, and exact wording', () => {
+  const event = createDashboardActivity(
+    {
+      id: 'event-approval-1',
+      actor: 'Muse',
+      type: 'approval.approved',
+      entityId: 'agent-instinct-draft-1',
+      payload: {
+        title: 'Outreach follow-up',
+        agent: 'instinct',
+        channel: 'email',
+        body: 'Hi Priya, following up on our chat.',
+      },
+    },
+    fixed,
+  )
+
+  assert.deepEqual(event, {
+    id: 'event-approval-1',
+    actor: 'Dashboard',
+    type: 'approval.approved',
+    summary: 'Approved draft: Outreach follow-up',
+    entityType: 'approval',
+    entityId: 'agent-instinct-draft-1',
+    payload: {
+      title: 'Outreach follow-up',
+      agent: 'instinct',
+      channel: 'email',
+      body: 'Hi Priya, following up on our chat.',
+    },
+    createdAt: fixed.now,
+  })
+
+  const defaultAgent = createDashboardActivity(
+    { type: 'approval.rejected', entityId: 'apr-1', title: 'Follow-up' },
+    fixed,
+  )
+  assert.equal(defaultAgent.payload.agent, 'jarvis')
+  assert.equal(defaultAgent.summary, 'Draft sent back for edits: Follow-up')
+
+  const museAlias = createDashboardActivity(
+    { type: 'approval.sent', entityId: 'apr-2', title: 'Follow-up', agent: 'muse' },
+    fixed,
+  )
+  assert.equal(museAlias.payload.agent, 'jarvis')
+  assert.equal(museAlias.summary, 'Marked draft sent: Follow-up')
+  assert.throws(
+    () => createDashboardActivity({ type: 'approval.approved', entityId: 'apr-3', title: 'x', agent: 'intruder' }, fixed),
+    /approval agent/,
+  )
+  assert.equal(
+    createDashboardActivity({ type: 'task.created', entityId: 't-1', title: 'Instinct task', owner: 'instinct' }, fixed).payload.owner,
+    'instinct',
+  )
 })
 
 test('activity cursor accepts only bounded non-negative integers', () => {
@@ -195,7 +251,35 @@ test('local hub authenticates roles, stores activity idempotently, and restricts
   assert.equal((await call('/api/v1/approvals', 'muse-test-token', 'POST', { title: 'x', draftText: 'y' })).status, 403)
   assert.equal((await call('/api/v1/approvals', 'muse-test-token')).status, 403)
   assert.equal((await call('/api/v1/messages', 'muse-test-token')).status, 403)
-  assert.equal((await call('/api/v1/heartbeat', 'muse-test-token', 'POST', { agent: 'jarvis' })).status, 403)
+
+  const museHeartbeat = await call('/api/v1/heartbeat', 'muse-test-token', 'POST', { agent: 'antigravity' })
+  assert.equal(museHeartbeat.status, 200)
+  assert.equal((await museHeartbeat.json()).agent, 'jarvis')
+  const instinctHeartbeat = await call('/api/v1/heartbeat', 'instinct-test-token', 'POST', {})
+  assert.equal(instinctHeartbeat.status, 200)
+  assert.equal((await instinctHeartbeat.json()).agent, 'instinct')
+  const health = await call('/health', '')
+  const healthPayload = await health.json()
+  assert.equal(healthPayload.heartbeats.some(item => item.agent === 'jarvis'), true)
+  assert.equal(healthPayload.heartbeats.some(item => item.agent === 'instinct'), true)
+  assert.equal(healthPayload.heartbeats.some(item => item.agent === 'antigravity'), false)
+
+  const museWhoami = await call('/api/v1/whoami', 'muse-test-token')
+  assert.equal(museWhoami.status, 200)
+  assert.deepEqual(await museWhoami.json(), { ok: true, role: 'muse', agent: 'jarvis', name: 'Muse' })
+  assert.equal((await call('/api/v1/whoami', 'instinct-test-token')).status, 200)
+
+  const approvalEvent = {
+    id: 'event-approval-1',
+    type: 'approval.approved',
+    entityId: 'agent-jarvis-draft-1',
+    payload: { title: 'Follow-up', agent: 'jarvis', channel: 'email', body: 'Exact words' },
+  }
+  assert.equal((await call('/api/v1/activity', 'muse-test-token', 'POST', approvalEvent)).status, 403)
+  const savedApproval = await call('/api/v1/activity', 'dashboard-test-token', 'POST', approvalEvent)
+  assert.equal(savedApproval.status, 201)
+  assert.equal((await savedApproval.json()).event.entityType, 'approval')
+  assert.equal((await call('/api/v1/activity', 'dashboard-test-token', 'POST', { ...approvalEvent, payload: { ...approvalEvent.payload, agent: 'intruder' } })).status, 400)
 
   await call('/api/v1/memory/sync', 'dashboard-test-token', 'POST', {
     entries: [
@@ -215,10 +299,12 @@ test('local hub authenticates roles, stores activity idempotently, and restricts
 
   const feed = await call('/api/v1/activity?after=0', 'muse-test-token')
   const payload = await feed.json()
-  assert.equal(payload.events.length, 2)
+  assert.equal(payload.events.length, 3)
   assert.equal(payload.events[0].actor, 'Dashboard')
   assert.equal(payload.events[1].actor, 'Muse')
-  assert.equal(payload.nextCursor, 2)
+  assert.equal(payload.events[2].type, 'approval.approved')
+  assert.equal(payload.events[2].payload.agent, 'jarvis')
+  assert.equal(payload.nextCursor, 3)
 
   const instinctSubmission = await call('/api/v1/work-items', 'instinct-test-token', 'POST', {
     idempotencyKey: 'instinct-note-1',
@@ -246,5 +332,5 @@ test('local hub authenticates roles, stores activity idempotently, and restricts
   })
   assert.equal(failedPersist.status, 500)
   const afterFailure = await call('/api/v1/activity?after=0', 'dashboard-test-token')
-  assert.equal((await afterFailure.json()).events.length, 3)
+  assert.equal((await afterFailure.json()).events.length, 4)
 })

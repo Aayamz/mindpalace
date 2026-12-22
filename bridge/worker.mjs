@@ -2,15 +2,20 @@
 // Connects outbound to the MindPalace Cloud Hub (Cloudflare Worker + D1) or local bridge.
 // Collects ECC vault memory, Antigravity conversation history, and OpenCode sessions,
 // then pushes everything as one deduplicated LWW memory stream.
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   DEFAULT_SOURCES,
   collectAllSources,
   describeSources,
   parseSources,
 } from './sources.mjs'
+import { loadEnvFile } from './env.mjs'
+
+loadEnvFile(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.env'))
 
 const HUB_URL = (process.env.HUB_URL || 'http://127.0.0.1:8790').replace(/\/$/, '')
-const HUB_TOKEN = process.env.HUB_TOKEN || ''
+const HUB_TOKEN = process.env.WORKER_TOKEN || process.env.HUB_TOKEN || ''
 const SOURCES = parseSources(process.env.MEMORY_SOURCES || process.env.SOURCES || DEFAULT_SOURCES.join(','))
 const HEARTBEAT_AGENTS = (process.env.AGENT_NAME || 'antigravity,opencode')
   .split(',')

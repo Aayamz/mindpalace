@@ -246,7 +246,7 @@ export function EntityDrawer() {
       closeDrawer()
     } else if (drawer.kind === 'hub') {
       setHubConfig(form.url || '', form.token || '')
-      void checkPresence(false)
+      void checkPresence(false, { url: form.url || '', token: form.token || '' })
       closeDrawer()
     }
   }
@@ -600,7 +600,8 @@ export function EntityDrawer() {
                   <option value="aayam">Aayam</option>
                   <option value="antigravity">Antigravity</option>
                   <option value="opencode">opencode</option>
-                  <option value="jarvis">Jarvis (Muse)</option>
+                  <option value="jarvis">Muse</option>
+                  <option value="instinct">Instinct</option>
                 </select>
               </div>
             </div>

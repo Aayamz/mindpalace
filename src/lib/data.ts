@@ -2,7 +2,7 @@ export interface Prospect { id: string; name: string; tag: string; score: number
 export interface Task { id: string; text: string; when: string; done: boolean }
 export interface Milestone { id: string; date: string; text: string }
 export interface Goal { id: string; text: string; done: boolean }
-export type AgentId = 'jarvis' | 'antigravity' | 'opencode'
+export type AgentId = 'jarvis' | 'antigravity' | 'opencode' | 'instinct'
 export interface AgentConfig { id: AgentId; name: string; role: string; endpoint: string; enabled: boolean; transport: 'queue' | 'bridge' | 'webhook' }
 export interface RouteMessage { id: string; agent: AgentId; text: string; status: 'queued' | 'sent' | 'failed' | 'replied'; createdAt: string; reply?: string }
 export interface MemoryEntry { id: string; source: string; scope: 'global' | 'project' | 'selling' | 'video' | 'code'; text: string; confidence: number; updatedAt: string }
@@ -101,9 +101,10 @@ export const SEED: State = {
   ],
   queue: [],
   agents: [
-    { id: 'jarvis', name: 'Jarvis (Muse)', role: 'sell · ops · memory owner', endpoint: '', enabled: true, transport: 'queue' },
+    { id: 'jarvis', name: 'Muse', role: 'sell · ops · memory owner', endpoint: '', enabled: true, transport: 'queue' },
+    { id: 'instinct', name: 'Instinct', role: 'memory · pattern recognition', endpoint: '', enabled: true, transport: 'bridge' },
     { id: 'antigravity', name: 'Antigravity', role: 'creative director · video', endpoint: '', enabled: true, transport: 'bridge' },
-    { id: 'opencode', name: 'opencode', role: 'code · local ECC', endpoint: '', enabled: true, transport: 'bridge' },
+    { id: 'opencode', name: 'OpenCode', role: 'code · local ECC', endpoint: '', enabled: true, transport: 'bridge' },
   ],
   messages: [],
   memorySources: [
