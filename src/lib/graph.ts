@@ -1,5 +1,6 @@
 import type { SphereEdge, SphereNode } from '@/components/NeuronSphere'
-import { agentForMemorySource, memoryDisplayTitle } from '@/lib/explain'
+import { agentForMemorySource } from '@/lib/agents'
+import { memoryDisplayTitle } from '@/lib/explain'
 import { inr } from '@/lib/utils'
 import type { AgentId, MindPalaceState, PresenceState } from '@/types/domain'
 
@@ -289,4 +290,23 @@ export function buildMindGraph(
   edges.push({ from: 'hub-money', to: 'hub-prospects', kind: 'cross' })
 
   return { nodes, edges }
+}
+
+/** Keep only one agent's brain path: Global Mind → its memory node → the agent, plus its memories. */
+export function filterGraphForAgent(
+  nodes: SphereNode[],
+  edges: SphereEdge[],
+  agentId: AgentId,
+): { nodes: SphereNode[]; edges: SphereEdge[] } {
+  const mindId = `mind-${agentId}`
+  const agentNodeId = `agent-${agentId}`
+  const keep = new Set<string>(['global-mind', mindId, agentNodeId])
+  for (const edge of edges) {
+    if (edge.from === mindId && edge.to.startsWith('mem-')) keep.add(edge.to)
+    if (edge.to === mindId && edge.from.startsWith('mem-')) keep.add(edge.from)
+  }
+  const nextNodes = nodes.filter(n => keep.has(n.id))
+  const ids = new Set(nextNodes.map(n => n.id))
+  const nextEdges = edges.filter(e => ids.has(e.from) && ids.has(e.to))
+  return { nodes: nextNodes, edges: nextEdges }
 }

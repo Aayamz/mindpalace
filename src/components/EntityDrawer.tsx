@@ -11,6 +11,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { ResponsiveDrawer } from '@/components/ui/drawer'
+import { ConnectAgentPanel } from '@/components/ConnectAgentPanel'
 import { MeaningSections, TechnicalDetails } from '@/components/shared/Meaning'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -171,7 +172,7 @@ export function EntityDrawer() {
   const getDesc = () => {
     if (drawer.kind === 'approval') return 'Nothing leaves under Aayam’s name without exact-word approval.'
     if (drawer.kind === 'hub')
-      return 'Connect to your Cloudflare Worker + D1 Hub or local bridge (http://127.0.0.1:8790).'
+      return 'Connect to your Cloudflare Worker + D1 Hub or local bridge, and copy a setup prompt for each agent.'
     if (drawer.kind === 'memory') return 'What this memory is, where it came from, and why it matters.'
     return undefined
   }
@@ -599,7 +600,7 @@ export function EntityDrawer() {
                 <select className={selectCls} value={form.owner ?? 'aayam'} onChange={e => set('owner', e.target.value)}>
                   <option value="aayam">Aayam</option>
                   <option value="antigravity">Antigravity</option>
-                  <option value="opencode">opencode</option>
+                  <option value="opencode">OpenCode</option>
                   <option value="jarvis">Muse</option>
                   <option value="instinct">Instinct</option>
                 </select>
@@ -734,6 +735,8 @@ export function EntityDrawer() {
                 <li>Or run <code className="font-mono text-ink">node bridge/server.mjs</code> when previewing locally on <code className="font-mono text-ink">http://127.0.0.1:8790</code>. Agent dots turn green only when a heartbeat is under 90s old.</li>
               </ol>
             </div>
+
+            <ConnectAgentPanel />
           </div>
         )}
       </div>

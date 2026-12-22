@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils'
-import type { ApprovalStatus, MemoryScope, MemoryStatus, PresenceState } from '@/types/domain'
+import type { ApprovalStatus, HubStatusKind, MemoryScope, MemoryStatus, PresenceState } from '@/types/domain'
 
 const pillBase =
   'inline-flex h-5 items-center gap-1 rounded-full border px-2 font-mono text-[10px] font-semibold uppercase tracking-[0.05em] whitespace-nowrap'
@@ -34,6 +34,25 @@ export function PresenceBadge({ state }: { state: PresenceState }) {
   return (
     <span className={cn(pillBase, c.cls)}>
       <StatusDot tone={c.tone} pulse={state === 'checking'} />
+      {c.label}
+    </span>
+  )
+}
+
+/** Shows whether the Hub itself is reachable — separate from any agent's status. */
+export function HubStatusBadge({ kind }: { kind: HubStatusKind }) {
+  const cfg: Record<HubStatusKind, { label: string; tone: 'positive' | 'warning' | 'danger' | 'muted' | 'gold'; cls: string }> = {
+    online: { label: 'reachable', tone: 'positive', cls: 'border-positive/25 bg-positive-soft text-positive' },
+    checking: { label: 'checking', tone: 'gold', cls: 'border-primary/25 bg-primary-soft text-primary' },
+    offline: { label: 'unreachable', tone: 'danger', cls: 'border-danger/30 bg-danger-soft text-danger' },
+    blocked: { label: 'blocked', tone: 'danger', cls: 'border-danger/30 bg-danger-soft text-danger' },
+    unconfigured: { label: 'not set', tone: 'muted', cls: 'border-line bg-surface-2 text-muted' },
+    unknown: { label: 'not checked', tone: 'muted', cls: 'border-line bg-surface-2 text-muted' },
+  }
+  const c = cfg[kind]
+  return (
+    <span className={cn(pillBase, c.cls)}>
+      <StatusDot tone={c.tone} pulse={kind === 'checking'} />
       {c.label}
     </span>
   )

@@ -12,11 +12,13 @@ import {
   Wallet,
 } from 'lucide-react'
 import NeuronSphere, { type SphereShape } from '@/components/NeuronSphere'
+import { AgentIcon } from '@/components/shared/AgentIcon'
 import { KpiCell, PageHeader, SectionHeader } from '@/components/shared/Page'
-import { ApprovalStatusBadge } from '@/components/shared/Status'
+import { ApprovalStatusBadge, PresenceBadge } from '@/components/shared/Status'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { useApp } from '@/context/app-context'
+import { AGENT_ORDER, agentLabel, agentMemoryCount } from '@/lib/agents'
 import { buildMindGraph } from '@/lib/graph'
 import { useSpotlight } from '@/lib/hooks'
 import { cn, formatRelativeTime, inr } from '@/lib/utils'
@@ -25,7 +27,9 @@ export function OverviewPage() {
   const {
     state,
     presence,
+    heartbeats,
     navigate,
+    openSphereForAgent,
     openDrawer,
     syncMemory,
     syncStatus,
@@ -39,8 +43,10 @@ export function OverviewPage() {
 
   const openTasks = state.tasks.filter(t => !t.done)
   const pendingApprovals = state.approvals.filter(a => a.status === 'pending')
+  const sentApprovals = state.approvals.filter(a => a.status === 'sent').length
   const activeMemory = state.memoryEntries.filter(e => !e.deletedAt && e.status === 'active')
   const pct = Math.min(100, state.money.target ? (state.money.collected / state.money.target) * 100 : 0)
+  const nextApproval = pendingApprovals[0]
 
   const { nodes, edges } = useMemo(() => buildMindGraph(state, presence), [state, presence])
   const [selectedId, setSelectedId] = useState('hub-tasks')
@@ -62,6 +68,36 @@ export function OverviewPage() {
           </>
         }
       />
+
+      {/* 4 compact agent cards — click to focus that agent in the Mind Sphere */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {AGENT_ORDER.map(id => {
+          const memories = agentMemoryCount(state.memoryEntries, id)
+          const lastSeen = heartbeats[id]
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => openSphereForAgent(id)}
+              title={`Open ${agentLabel(id)} in the Mind Sphere`}
+              className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-left transition-colors hover:border-primary/40 hover:bg-surface-2/60"
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <AgentIcon id={id} className="text-primary" />
+                  <span className="truncate text-[13px] font-semibold text-ink">{agentLabel(id)}</span>
+                  <PresenceBadge state={presence[id]} />
+                </div>
+                <p className="mt-1 truncate font-mono text-[10.5px] text-muted">
+                  {memories} {memories === 1 ? 'memory' : 'memories'}
+                  {lastSeen ? ` · seen ${formatRelativeTime(lastSeen)}` : ' · no heartbeat yet'}
+                </p>
+              </div>
+              <ArrowRight className="size-4 shrink-0 text-muted/50 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+            </button>
+          )
+        })}
+      </div>
 
       {/* 5-tile KPI strip */}
       <div
@@ -103,7 +139,7 @@ export function OverviewPage() {
           index={4}
           label="Sellbird Prospects"
           value={state.prospects.length}
-          foot="15 drafts ready · 0 sent"
+          foot={`${pendingApprovals.length} awaiting approval · ${sentApprovals} sent`}
           onClick={() => navigate('prospects')}
         />
       </div>
@@ -120,12 +156,13 @@ export function OverviewPage() {
                 {pendingApprovals.length} {pendingApprovals.length === 1 ? 'draft awaits' : 'drafts await'} exact-word approval before outreach
               </p>
               <p className="mt-0.5 text-[12px] text-muted">
-                Nothing sends under Aayam’s name without approval. Verify addresses via Reoon before Batch 1 sends.
+                Nothing sends under Aayam’s name without approval.
+                {nextApproval ? ` Next up: ${nextApproval.title} (${nextApproval.channel}).` : ''}
               </p>
             </div>
           </div>
           <Button size="sm" variant="outline" onClick={() => navigate('pipeline')}>
-            Review Inbox <ArrowRight className="size-3.5" />
+            Open approval queue <ArrowRight className="size-3.5" />
           </Button>
         </div>
       )}
@@ -250,7 +287,7 @@ export function OverviewPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className="overflow-hidden rounded-xl border border-line bg-surface">
           <SectionHeader
-            title="Milestones to 10 Jan"
+            title={`Milestones to ${state.money.deadline}`}
             action={
               <Button variant="outline" size="sm" onClick={() => openDrawer({ kind: 'milestone', mode: 'new' })}>
                 <Plus className="size-3.5" /> Add

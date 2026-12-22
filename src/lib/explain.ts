@@ -1,6 +1,9 @@
 import type { SphereNode } from '@/components/NeuronSphere'
+import { agentForMemorySource, agentLabel } from '@/lib/agents'
 import { inr } from '@/lib/utils'
 import type { AgentId, MemoryEntry, MemoryScope, MindPalaceState, PresenceState } from '@/types/domain'
+
+export { agentForMemorySource } from '@/lib/agents'
 
 export interface NodeExplanation {
   /** Short plain-language label, e.g. "Memory · from Antigravity". */
@@ -213,24 +216,6 @@ export function explainMemory(m: MemoryEntry): NodeExplanation {
   }
 }
 
-function agentName(id: AgentId | 'aayam'): string {
-  if (id === 'jarvis') return 'Muse'
-  if (id === 'antigravity') return 'Antigravity'
-  if (id === 'opencode') return 'OpenCode'
-  if (id === 'instinct') return 'Instinct'
-  return 'you'
-}
-
-/** Which agent owns a memory source string (ECC entries belong to OpenCode). */
-export function agentForMemorySource(source: string): AgentId | null {
-  const s = String(source || '').toLowerCase()
-  if (s.includes('antigravity')) return 'antigravity'
-  if (s.includes('opencode') || s.includes('ecc')) return 'opencode'
-  if (s.includes('muse') || s.includes('jarvis')) return 'jarvis'
-  if (s.includes('instinct')) return 'instinct'
-  return null
-}
-
 const PRESENCE_PLAIN: Record<PresenceState, { label: string; line: string }> = {
   online: { label: 'online', line: 'It is online now, so its memory is being kept up to date.' },
   offline: { label: 'offline', line: 'It is offline right now, so its memory will update when it reconnects.' },
@@ -385,7 +370,7 @@ export function explainNode(
         title: clip(t.text || 'Task', 64),
         what: t.done
           ? `“${clip(t.text, 150)}” — already done.`
-          : `“${clip(t.text, 150)}” — owned by ${t.owner === 'aayam' ? 'you' : agentName(t.owner)}, planned for ${t.when}.`,
+          : `“${clip(t.text, 150)}” — owned by ${t.owner === 'aayam' ? 'you' : agentLabel(t.owner)}, planned for ${t.when}.`,
         why: `It is on your ${t.column === 'approval' ? 'approval' : t.column} list so it does not get lost.`,
         importance,
         details: [`Owner: ${t.owner}`, `When: ${t.when}`, `Column: ${t.column}`, `Priority: ${t.priority}`],
@@ -429,7 +414,7 @@ export function explainNode(
   if (node.metaKind === 'agent-memory' && node.metaId) {
     const a = state.agents.find(x => x.id === node.metaId)
     const id = (a?.id || node.metaId) as AgentId
-    const name = a?.name || agentName(id)
+    const name = a?.name || agentLabel(id)
     const count = state.memoryEntries.filter(
       e => !e.deletedAt && e.status !== 'archived' && agentForMemorySource(e.source) === id,
     ).length
@@ -449,8 +434,8 @@ export function explainNode(
     const p = PRESENCE_PLAIN[presence?.[id] || 'unknown']
     return {
       eyebrow: `Agent · ${p.label}`,
-      title: a?.name || agentName(id),
-      what: `${a?.name || agentName(id)} — ${a?.role || 'one of your AI teammates'}.`,
+      title: a?.name || agentLabel(id),
+      what: `${a?.name || agentLabel(id)} — ${a?.role || 'one of your AI teammates'}.`,
       why: 'It is one of your AI teammates and shares context with MindPalace through the hub.',
       importance: p.line,
       details: [`Agent: ${id}`, `Status: ${p.label}`],

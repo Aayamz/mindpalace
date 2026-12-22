@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildMindGraph } from '@/lib/graph'
+import { buildMindGraph, filterGraphForAgent } from '@/lib/graph'
 import { createInitialState } from '@/lib/store'
 import type { AgentId, PresenceState } from '@/types/domain'
 
@@ -100,6 +100,39 @@ describe('buildMindGraph', () => {
     expect(openCode.label).toContain('offline')
     expect(openCode.alert).toBe(true)
     expect(nodes.find(n => n.id === 'agent-antigravity')?.alert).toBe(false)
+  })
+
+  it('filters the graph to one agent brain path', () => {
+    const state = createInitialState()
+    const full = buildMindGraph(state, PRESENCE)
+    const focused = filterGraphForAgent(full.nodes, full.edges, 'jarvis')
+    const ids = focused.nodes.map(n => n.id)
+    expect(ids).toContain('global-mind')
+    expect(ids).toContain('mind-jarvis')
+    expect(ids).toContain('agent-jarvis')
+    expect(ids).not.toContain('agent-opencode')
+    expect(ids).not.toContain('mind-opencode')
+    expect(ids).not.toContain('hub-tasks')
+
+    const museMem = state.memoryEntries.find(e => e.source === 'Muse')!
+    expect(ids).toContain(`mem-${museMem.id}`)
+
+    const known = new Set(ids)
+    for (const edge of focused.edges) {
+      expect(known.has(edge.from), `missing edge source ${edge.from}`).toBe(true)
+      expect(known.has(edge.to), `missing edge target ${edge.to}`).toBe(true)
+    }
+    expect(focused.edges.some(e => e.from === 'global-mind' && e.to === 'mind-jarvis')).toBe(true)
+    expect(focused.edges.some(e => e.from === 'mind-jarvis' && e.to === 'agent-jarvis')).toBe(true)
+  })
+
+  it('returns only the brain path when an agent has no memories yet', () => {
+    const state = createInitialState()
+    state.memoryEntries = []
+    const full = buildMindGraph(state, PRESENCE)
+    const focused = filterGraphForAgent(full.nodes, full.edges, 'instinct')
+    expect(focused.nodes.map(n => n.id).sort()).toEqual(['agent-instinct', 'global-mind', 'mind-instinct'])
+    expect(focused.edges).toHaveLength(2)
   })
 
   it('reflects live task and goal completion state', () => {

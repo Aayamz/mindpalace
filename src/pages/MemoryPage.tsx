@@ -63,7 +63,7 @@ export function MemoryPage() {
     <div className="space-y-4">
       <PageHeader
         title="Unified Memory"
-        description="Conflict-safe LWW memory across Muse, ECC, Antigravity, and OpenCode. Right-click any row to promote, verify, archive, or delete."
+        description="Conflict-safe LWW memory across Muse, Instinct, Antigravity, and OpenCode (ECC). Right-click any row to promote, verify, archive, or delete."
         actions={
           <>
             <Button variant="outline" size="sm" onClick={handleCopyMuseBrief}>

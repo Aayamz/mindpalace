@@ -315,9 +315,10 @@ export default function NeuronSphere({
           ctx.arc(p.sx, p.sy, p.r + 5 * dpr, 0, Math.PI * 2)
           ctx.stroke()
         }
+        const isAgentMemory = p.node.metaKind === 'agent-memory'
         ctx.fillStyle = p.node.alert
           ? `rgba(217, 75, 67, ${alpha})`
-          : isSel || isHover || p.node.isHub
+          : isSel || isHover || p.node.isHub || isAgentMemory
             ? `rgba(230, 192, 128, ${alpha})`
             : `rgba(244, 239, 230, ${alpha * 0.9})`
         ctx.beginPath()
@@ -340,7 +341,7 @@ export default function NeuronSphere({
 
         ctx.fillStyle = isSel || isHover
           ? 'rgba(244, 239, 230, 0.98)'
-          : p.node.isHub
+          : p.node.isHub || p.node.metaKind === 'agent-memory'
             ? `rgba(230, 192, 128, ${Math.max(0.55, alpha)})`
             : `rgba(244, 239, 230, ${alpha * 0.78})`
         ctx.fillText(rawText, lx, ly)

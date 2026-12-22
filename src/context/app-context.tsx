@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { AGENT_ORDER, agentLabel } from '@/lib/agents'
 import { hubClient, isMixedContentBlocked } from '@/lib/hubClient'
 import {
   approvalActivity,
@@ -17,6 +18,7 @@ import type {
   ApprovalItem,
   DrawerState,
   Goal,
+  HubStatusKind,
   MemoryEntry,
   MemoryStatus,
   Milestone,
@@ -39,6 +41,11 @@ interface SyncStatus {
   msg: string
 }
 
+export interface HubStatus {
+  kind: HubStatusKind
+  msg: string
+}
+
 interface AppContextValue {
   view: ViewKey
   navigate: (view: ViewKey) => void
@@ -51,6 +58,11 @@ interface AppContextValue {
   activeAgent: AgentId
   setActiveAgent: (agent: AgentId) => void
   presence: Record<AgentId, PresenceState>
+  hubStatus: HubStatus
+  heartbeats: Partial<Record<AgentId, string>>
+  sphereAgentFocus: AgentId | null
+  setSphereAgentFocus: (agent: AgentId | null) => void
+  openSphereForAgent: (agent: AgentId) => void
   hubUrl: string
   hubToken: string
   setHubConfig: (url: string, token: string) => void
@@ -127,7 +139,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     mode: 'copy-packet',
     webhookConfigured: false,
   })
+  const [hubStatus, setHubStatus] = useState<HubStatus>({ kind: 'unknown', msg: 'Hub not checked yet' })
+  const [heartbeats, setHeartbeats] = useState<Partial<Record<AgentId, string>>>({})
+  const [sphereAgentFocus, setSphereAgentFocus] = useState<AgentId | null>(null)
   const [syncStatus, setSyncStatus] = useState<SyncStatus>({ kind: 'idle', msg: '' })
+
+  const openSphereForAgent = useCallback((agent: AgentId) => {
+    setSphereAgentFocus(agent)
+    setView('sphere')
+  }, [])
 
   useEffect(() => {
     try {
@@ -166,23 +186,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const targetToken = (override?.token ?? hubToken).trim()
       if (!targetUrl) {
         setPresence({ jarvis: 'copy-packet', antigravity: 'unknown', opencode: 'unknown', instinct: 'unknown' })
+        setHubStatus({ kind: 'unconfigured', msg: 'No Hub URL set — open Hub settings to connect.' })
+        setHeartbeats({})
         if (!quiet) toast.error('No Hub URL set — open Hub settings to connect.')
         return
       }
       if (isMixedContentBlocked(targetUrl)) {
         setPresence({ jarvis: 'copy-packet', antigravity: 'blocked', opencode: 'blocked', instinct: 'blocked' })
+        setHubStatus({ kind: 'blocked', msg: 'Blocked: HTTPS page cannot call HTTP localhost. Use Cloudflare Hub.' })
+        setHeartbeats({})
         if (!quiet) toast.error('Blocked: HTTPS page cannot call HTTP localhost. Use Cloudflare Hub.')
         return
       }
+      setHubStatus({ kind: 'checking', msg: 'Checking hub…' })
       setPresence(p => ({ ...p, antigravity: 'checking', opencode: 'checking', instinct: 'checking' }))
       const res = await hubClient.health(targetUrl, targetToken)
       if (!res.ok || !res.data?.ok) {
         setPresence({ jarvis: 'copy-packet', antigravity: 'offline', opencode: 'offline', instinct: 'offline' })
+        setHubStatus({ kind: 'offline', msg: res.error || 'Hub unreachable' })
+        setHeartbeats({})
         if (!quiet) toast.error(res.error || 'Hub unreachable')
         return
       }
       const mode = res.data.museAdapter === 'webhook' ? 'webhook' : 'copy-packet'
       setMuseAdapter({ mode, webhookConfigured: mode === 'webhook' })
+      setHubStatus({ kind: 'online', msg: 'Hub reachable' })
+      const nextHeartbeats: Partial<Record<AgentId, string>> = {}
+      for (const hb of res.data.heartbeats || []) {
+        if (hb?.agent && hb.last_seen && (AGENT_ORDER as string[]).includes(hb.agent)) {
+          nextHeartbeats[hb.agent as AgentId] = hb.last_seen
+        }
+      }
+      setHeartbeats(nextHeartbeats)
       const nextPresence = presenceFromHealth(res.data)
       setPresence(nextPresence)
       if (!quiet) {
@@ -190,7 +225,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           a => nextPresence[a] === 'online',
         )
         if (online.length > 0) {
-          toast.success(`Hub online — ${online.join(', ')} heartbeating`)
+          toast.success(`Hub online — ${online.map(a => agentLabel(a)).join(', ')} heartbeating`)
         } else {
           toast.success('Hub online — no agent heartbeat yet. Run node bridge/connect.mjs watch on an agent machine.')
         }
@@ -692,7 +727,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const res = await hubClient.sendMessage(hubUrl, hubToken, msg)
         if (res.ok) {
           setState(s => ({ ...s, messages: [{ ...msg, status: 'sent' }, ...s.messages] }))
-          toast.success(`Routed to ${agent}`)
+          toast.success(`Routed to ${agentLabel(agent)}`)
           return
         }
         toast.error(res.error || 'Queued locally — hub unreachable')
@@ -747,6 +782,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       activeAgent,
       setActiveAgent,
       presence,
+      hubStatus,
+      heartbeats,
+      sphereAgentFocus,
+      setSphereAgentFocus,
+      openSphereForAgent,
       hubUrl,
       hubToken,
       setHubConfig,
@@ -783,7 +823,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       pollReplies,
     }),
     [
-      view, state, drawer, cmdOpen, activeAgent, presence, hubUrl, hubToken,
+      view, state, drawer, cmdOpen, activeAgent, presence, hubStatus, heartbeats,
+      sphereAgentFocus, openSphereForAgent, hubUrl, hubToken,
       setHubConfig, museAdapter, syncStatus, checkPresence, syncMemory, importPacket,
       exportJson, exportMemoryPacket, resetAll, upsertMemory, setMemoryStatus, deleteMemory,
       upsertApproval, approveDraft, rejectDraft, markApprovalSent, deleteApproval,

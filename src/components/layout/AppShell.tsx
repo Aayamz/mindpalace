@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { Fragment, useRef, useState, type ReactNode } from 'react'
 import { Drawer as DrawerPrimitive } from 'vaul'
 import {
   Bell,
@@ -15,8 +15,9 @@ import {
   Users,
 } from 'lucide-react'
 import { useApp } from '@/context/app-context'
+import { AGENT_ORDER, agentLabel } from '@/lib/agents'
 import { cn } from '@/lib/utils'
-import { PresenceBadge } from '@/components/shared/Status'
+import { HubStatusBadge, PresenceBadge } from '@/components/shared/Status'
 import type { ViewKey } from '@/types/domain'
 
 const NAV_ITEMS: Array<{ view: ViewKey; label: string; icon: typeof LayoutDashboard }> = [
@@ -115,9 +116,34 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
+function SidebarAgents() {
+  const { presence, openSphereForAgent } = useApp()
+  return (
+    <div className="mt-5 border-t border-line px-1 pt-3.5">
+      <p className="px-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">Agents</p>
+      <ul className="mt-1.5 space-y-0.5">
+        {AGENT_ORDER.map(id => (
+          <li key={id}>
+            <button
+              type="button"
+              onClick={() => openSphereForAgent(id)}
+              title={`Open ${agentLabel(id)} in the Mind Sphere`}
+              className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-ink transition-colors hover:bg-surface-2"
+            >
+              <span className="truncate">{agentLabel(id)}</span>
+              <PresenceBadge state={presence[id]} />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
-  const { setCmdOpen, openDrawer, presence, syncMemory, syncStatus, hubUrl } = useApp()
+  const { setCmdOpen, openDrawer, presence, hubStatus, syncMemory, syncStatus, hubUrl } = useApp()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const onlineCount = AGENT_ORDER.filter(id => presence[id] === 'online').length
 
   return (
     <div className="flex min-h-dvh bg-bg text-ink">
@@ -127,6 +153,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <div className="flex-1 overflow-y-auto px-3 py-4">
           <SidebarNav />
+          <SidebarAgents />
         </div>
         <div className="space-y-2.5 border-t border-line p-3.5">
           <div className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-[11px] text-muted">
@@ -135,14 +162,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           <button
             type="button"
+            title={hubStatus.msg}
+            aria-label={`Hub settings — ${hubStatus.msg}`}
             onClick={() => openDrawer({ kind: 'hub', mode: 'edit' })}
-            className="flex w-full items-center justify-between rounded-lg border border-line bg-surface px-2.5 py-2 text-[11.5px] text-muted transition-colors hover:border-line-strong hover:text-ink"
+            className="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-[11.5px] text-muted transition-colors hover:border-line-strong hover:text-ink"
           >
-            <span className="flex items-center gap-2 truncate">
+            <span className="flex min-w-0 items-center gap-2 truncate">
               <Settings2 className="size-3.5 shrink-0" />
               <span className="truncate">{hubUrl.includes('workers.dev') ? 'Cloud Hub' : 'Local Bridge'}</span>
             </span>
-            <PresenceBadge state={presence.antigravity} />
+            <HubStatusBadge kind={hubStatus.kind} />
           </button>
         </div>
       </aside>
@@ -158,16 +187,18 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Menu className="size-4" />
           </button>
 
-          <div className="hidden items-center gap-2 md:flex">
-            <span className="font-mono text-[10px] uppercase tracking-[0.09em] text-muted">Antigravity</span>
-            <PresenceBadge state={presence.antigravity} />
-            <span className="mx-1 text-line-strong">·</span>
-            <span className="font-mono text-[10px] uppercase tracking-[0.09em] text-muted">opencode</span>
-            <PresenceBadge state={presence.opencode} />
-            <span className="mx-1 text-line-strong">·</span>
-            <span className="font-mono text-[10px] uppercase tracking-[0.09em] text-muted">Muse</span>
-            <PresenceBadge state={presence.jarvis} />
+          <div className="hidden items-center gap-2 lg:flex">
+            {AGENT_ORDER.map((id, idx) => (
+              <Fragment key={id}>
+                {idx > 0 && <span className="mx-0.5 text-line-strong">·</span>}
+                <span className="font-mono text-[10px] uppercase tracking-[0.09em] text-muted">{agentLabel(id)}</span>
+                <PresenceBadge state={presence[id]} />
+              </Fragment>
+            ))}
           </div>
+          <span className="font-mono text-[10px] uppercase tracking-[0.09em] text-muted lg:hidden">
+            {onlineCount}/4 agents online
+          </span>
 
           <div className="ml-auto flex items-center gap-2">
             <button
@@ -202,6 +233,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Brand />
             </div>
             <SidebarNav onNavigate={() => setMobileOpen(false)} />
+            <SidebarAgents />
           </DrawerPrimitive.Content>
         </DrawerPrimitive.Portal>
       </DrawerPrimitive.Root>

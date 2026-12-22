@@ -150,7 +150,7 @@ export function buildMuseBrief(entries: MemoryEntry[], approvals: ApprovalItem[]
     byScope.set(e.scope, list)
   }
   const lines = [
-    `# MindPalace Brief for Jarvis / Muse (${new Date().toISOString().slice(0, 10)})`,
+    `# MindPalace Brief for Muse (${new Date().toISOString().slice(0, 10)})`,
     `Active memory entries: ${active.length} | Pending approvals: ${pendingApprovals.length}`,
     '',
   ]

@@ -1,32 +1,22 @@
 import { useState } from 'react'
 import {
-  Bot,
-  Brain,
   CheckCircle2,
-  Clapperboard,
   Clock3,
-  Code2,
   Copy,
   MessageSquare,
   Radio,
   RefreshCw,
   Send,
 } from 'lucide-react'
+import { AgentIcon } from '@/components/shared/AgentIcon'
 import { Avatar, PageHeader, SectionHeader } from '@/components/shared/Page'
 import { PresenceBadge } from '@/components/shared/Status'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useApp } from '@/context/app-context'
+import { agentLabel } from '@/lib/agents'
 import { buildMuseBrief } from '@/lib/hubClient'
 import { cn, copyText, shortTime } from '@/lib/utils'
-import type { AgentId } from '@/types/domain'
-
-const AGENT_ICON: Record<AgentId, typeof Bot> = {
-  jarvis: Bot,
-  antigravity: Clapperboard,
-  opencode: Code2,
-  instinct: Brain,
-}
 
 export function TalkPage() {
   const {
@@ -63,7 +53,7 @@ export function TalkPage() {
     <div className="space-y-5">
       <PageHeader
         title="Agent Talk & Muse Brief"
-        description="Route tasks to Antigravity and opencode via Cloud Hub, or copy a live brief for Jarvis (Muse)."
+        description="Route tasks to Antigravity, Instinct, and OpenCode via Cloud Hub, or copy a live brief for Muse."
         actions={
           <Button variant="outline" size="sm" onClick={() => openDrawer({ kind: 'hub', mode: 'edit' })}>
             <Radio className="size-3.5" /> Hub Settings
@@ -72,9 +62,8 @@ export function TalkPage() {
       />
 
       {/* Agent Selector */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {state.agents.map(a => {
-          const Icon = AGENT_ICON[a.id]
           const isSelected = activeAgent === a.id
           return (
             <button
@@ -92,7 +81,7 @@ export function TalkPage() {
                 <Avatar name={a.name} />
                 <div>
                   <div className="flex items-center gap-1.5 text-[13.5px] font-semibold text-ink">
-                    <Icon className="size-3.5 text-primary" />
+                    <AgentIcon id={a.id} className="text-primary" />
                     {a.name}
                   </div>
                   <p className="mt-0.5 text-[12px] text-muted">{a.role}</p>
@@ -104,12 +93,12 @@ export function TalkPage() {
         })}
       </div>
 
-      {/* Honest Muse / Jarvis Notice */}
+      {/* Muse mode notice */}
       {activeAgent === 'jarvis' && (
         <div className="flex flex-col justify-between gap-3 rounded-xl border border-primary/30 bg-primary-soft/60 p-4 sm:flex-row sm:items-center">
           <div>
             <p className="text-[13px] font-semibold text-ink">
-              Jarvis (Muse) mode: {museAdapter.mode === 'webhook' ? 'Webhook connected' : 'Copy-packet + paste reply'}
+              Muse mode: {museAdapter.mode === 'webhook' ? 'Webhook connected' : 'Copy-packet + paste reply'}
             </p>
             <p className="mt-0.5 text-[12px] text-muted">
               {museAdapter.mode === 'webhook'
@@ -128,7 +117,7 @@ export function TalkPage() {
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <MessageSquare className="size-4 text-primary" />
-            <h2 className="section-title">Compose to {activeAgent}</h2>
+            <h2 className="section-title">Compose to {agentLabel(activeAgent)}</h2>
           </div>
           {activeAgent !== 'jarvis' && (
             <Button variant="ghost" size="sm" onClick={() => void pollReplies(activeAgent)}>
@@ -142,8 +131,8 @@ export function TalkPage() {
           onChange={e => setMsg(e.target.value)}
           placeholder={
             activeAgent === 'jarvis'
-              ? 'Draft prompt or decision update for Jarvis (Muse)…'
-              : `Send instruction to ${activeAgent} via Cloud Hub…`
+              ? 'Draft prompt or decision update for Muse…'
+              : `Send instruction to ${agentLabel(activeAgent)} via Cloud Hub…`
           }
         />
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -170,13 +159,13 @@ export function TalkPage() {
       {/* Thread History */}
       <section className="overflow-hidden rounded-xl border border-line bg-surface">
         <SectionHeader
-          title={`Thread · ${activeAgent}`}
+          title={`Thread · ${agentLabel(activeAgent)}`}
           note={`${agentMessages.length} messages`}
         />
         <div className="divide-y divide-line border-t border-line">
           {agentMessages.length === 0 ? (
             <div className="px-4 py-8 text-center text-[12.5px] text-muted">
-              No messages routed to {activeAgent} yet.
+              No messages routed to {agentLabel(activeAgent)} yet.
             </div>
           ) : (
             agentMessages.map(m => (
@@ -184,7 +173,7 @@ export function TalkPage() {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="rounded-full border border-line bg-surface-2 px-2 py-0.5 font-mono text-[10px] uppercase text-ink">
-                      {m.agent}
+                      {agentLabel(m.agent)}
                     </span>
                     <span
                       className={cn(

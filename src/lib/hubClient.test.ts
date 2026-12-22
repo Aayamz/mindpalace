@@ -39,7 +39,7 @@ describe('buildMuseBrief', () => {
       ],
     )
 
-    expect(brief).toContain('# MindPalace Brief for Jarvis / Muse')
+    expect(brief).toContain('# MindPalace Brief for Muse')
     expect(brief).toContain('Active memory entries: 2 | Pending approvals: 1')
     expect(brief).toContain('## Awaiting Exact-Word Approval')
     expect(brief).toContain('- [email] Batch 1')

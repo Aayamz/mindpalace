@@ -2,6 +2,7 @@ export type ViewKey = 'overview' | 'sphere' | 'memory' | 'pipeline' | 'prospects
 
 export type AgentId = 'jarvis' | 'antigravity' | 'opencode' | 'instinct'
 export type PresenceState = 'unknown' | 'checking' | 'online' | 'offline' | 'blocked' | 'copy-packet'
+export type HubStatusKind = 'unknown' | 'checking' | 'online' | 'offline' | 'blocked' | 'unconfigured'
 
 export type MemoryScope = 'global' | 'project' | 'selling' | 'video' | 'code'
 export type MemoryStatus = 'active' | 'superseded' | 'archived'

@@ -1,6 +1,6 @@
 # MindPalace Next Plan — UI/UX improvements & remaining milestones
 
-_Last updated: 22 Dec 2026 · Main: `add43c6` · Live: https://mindpalace-six-rust.vercel.app_
+_Last updated: 22 Dec 2026 · Live: https://mindpalace-six-rust.vercel.app_
 
 ## 1. Where we are now
 
@@ -23,8 +23,8 @@ _Last updated: 22 Dec 2026 · Main: `add43c6` · Live: https://mindpalace-six-ru
 | 4 | File / PDF submissions (Cloudflare R2) | **Not started** | Needed for Markdown/PDF uploads and attachments from dashboard and agents |
 | 5 | Agent wake hook | **Not started** | Agents currently poll every 20s; add optional wake/trigger when an approval or message arrives |
 | 6 | PWA (phone access, online only) | **Not started** | Manifest, icons, install prompt, mobile layout, safe areas; offline not needed |
-| 7 | CMS | **Not started** | Needs scope: manage content slate, drafts, approvals, publishing status from one place |
-| 8 | Channels (outreach / publishing) | **Not started** | Needs scope: email, LinkedIn, YouTube integrations or exports |
+| 7 | CMS | **Not started** | Scope agreed: content slate + drafts/approvals pipeline |
+| 8 | Channels (outreach / publishing) | **Not started** | Scope agreed: email, LinkedIn, YouTube |
 | 9 | Electron desktop app (if needed) | **Optional** | Only if always-on worker/tray + auto-start on PC is not good enough with Task Scheduler |
 | 10 | Housekeeping | **Small** | Clean the "Connector smoke test" activity record; confirm watcher survives reboot |
 
@@ -80,7 +80,7 @@ _Last updated: 22 Dec 2026 · Main: `add43c6` · Live: https://mindpalace-six-ru
 
 ## 4. Prioritized UI/UX plan
 
-### Phase A — Make the 4-agent connection obvious (P0, small, ~1 day)
+### Phase A — Make the 4-agent connection obvious (P0, small, ~1 day) — **Done**
 Goal: anyone opening the dashboard instantly sees the brain, the 4 agents, and whether each is connected.
 
 1. **Header + sidebar truth**
@@ -100,11 +100,20 @@ Goal: anyone opening the dashboard instantly sees the brain, the 4 agents, and w
 
 **Acceptance:** header shows all 4 agents with live status; Hub status is accurate; Connect panel gives a copyable prompt for any agent; no dead buttons in Sphere; no "Jarvis" or raw ids in visible UI.
 
+**Shipped (22 Dec 2026):**
+- Shared helpers: `src/lib/agents.ts` (display names, memory counts, connection state) and `src/lib/connectPrompt.ts` (copyable setup prompt + cheat sheet), both unit-tested.
+- Header + sidebar: all 4 agents with presence, sidebar agent list opens that agent in Mind Sphere; Hub card shows Hub reachability via `HubStatusBadge`.
+- Connect-an-agent panel in Hub settings drawer: per-agent status, last heartbeat, memory count, token state, copyable prompt (placeholder token only), command cheat sheet.
+- Overview: 4 compact agent cards above KPIs (click → focus in Sphere); state-driven KPI foot, approval alert and milestone deadline.
+- Mind Sphere: agent focus pills, legend, `agent-memory` nodes highlighted gold and no dead "Open full record" button.
+- Naming cleanup in Talk, AppShell, MemoryPage, EntityDrawer, brief heading; Command palette has Agent activity, Connect an agent, and Focus <agent> in Mind Sphere.
+- Verified: 71 frontend tests + 52 bridge tests, lint, build.
+
 ### Phase B — Faster daily work (P1, ~1–2 days)
 1. **Activity page:** filter tabs (All / Submissions / Approvals / Tasks), target agent chip on approval events ("for Muse"), unread count badge on sidebar, "View created item" link after accept.
 2. **Accessibility pass:** convert clickable rows/cards to `<button>`/`<a>` or add `role`, `tabIndex`, `onKeyDown`; keep context menus working; clear focus rings.
 3. **Pipeline:** "Move to…" menu on cards (mobile/keyboard alternative to drag); empty state for approvals inbox; show linked draft status on cards.
-4. **Overview:** replace hardcoded strings with state values (drafts count, deadline, prospect count); remove stale Reoon note or make it a dismissible checklist item; make approval alert jump to the queue.
+4. **Overview:** replace hardcoded strings with state values (drafts count, deadline, prospect count) — _done in Phase A_; remove stale Reoon note or make it a dismissible checklist item — _done in Phase A_; make approval alert jump to the queue — _done in Phase A_.
 5. **Search:** Command palette searches memory entries, prospects, approvals, tasks by title/text and opens the record drawer.
 6. **Responsive:** mobile agent strip, 2×2 agent cards in Talk, larger tap targets on filter pills.
 
@@ -136,9 +145,10 @@ Goal: anyone opening the dashboard instantly sees the brain, the 4 agents, and w
 6. **CMS** and **channels** (scope with Aayam first).
 7. **Electron** only if Task Scheduler watcher is not reliable enough.
 
-## 6. Decisions needed
+## 6. Decisions (answered 22 Dec 2026)
 
-- **CMS:** what exactly should it manage — content episodes, drafts/approvals, or memory? Suggested first scope: content slate + draft/approval pipeline.
-- **Channels:** which channels matter first — email, LinkedIn, YouTube, or just export/copy for now?
-- **Wake hook:** should an agent be woken automatically (local command/webhook on its PC), or is the 20s watcher enough?
-- **Phone first?** If yes, PWA moves ahead of R2/wake hook.
+- **CMS:** content slate + drafts/approvals pipeline.
+- **Channels:** email, LinkedIn, YouTube.
+- **Wake hook:** yes, if feasible (optional wake/trigger when an approval or message arrives; the 20s watcher stays as fallback).
+- **PWA:** later — phone access only, offline not needed.
+- **Order confirmed:** Phase A → Phase B/C → PWA → R2 uploads → wake hook → CMS → channels → Electron (optional).
