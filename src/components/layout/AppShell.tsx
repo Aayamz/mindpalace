@@ -1,0 +1,207 @@
+import { useRef, useState, type ReactNode } from 'react'
+import { Drawer as DrawerPrimitive } from 'vaul'
+import {
+  Brain,
+  Columns3,
+  Command,
+  LayoutDashboard,
+  Menu,
+  MessageSquare,
+  Orbit,
+  RefreshCw,
+  Settings2,
+  ShieldCheck,
+  Users,
+} from 'lucide-react'
+import { useApp } from '@/context/app-context'
+import { cn } from '@/lib/utils'
+import { PresenceBadge } from '@/components/shared/Status'
+import type { ViewKey } from '@/types/domain'
+
+const NAV_ITEMS: Array<{ view: ViewKey; label: string; icon: typeof LayoutDashboard }> = [
+  { view: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { view: 'sphere', label: 'Mind sphere', icon: Orbit },
+  { view: 'memory', label: 'Unified memory', icon: Brain },
+  { view: 'pipeline', label: 'Pipeline & approvals', icon: Columns3 },
+  { view: 'prospects', label: 'Prospects', icon: Users },
+  { view: 'talk', label: 'Agent talk', icon: MessageSquare },
+]
+
+function Brand() {
+  return (
+    <div className="flex items-center gap-2.5">
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-primary/35 bg-surface-2 font-mono text-[15px] font-bold text-ink">
+        a<span className="text-primary">.</span>
+      </div>
+      <div className="min-w-0">
+        <p className="text-[14px] font-semibold leading-tight tracking-[-0.02em] text-ink">MindPalace</p>
+        <p className="truncate font-mono text-[9.5px] font-medium uppercase tracking-[0.09em] text-muted">
+          Command Center
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+  const { view, navigate, state } = useApp()
+  const navRef = useRef<HTMLDivElement>(null)
+  const [hover, setHover] = useState({ top: 0, height: 36, opacity: 0 })
+
+  const activeMem = state.memoryEntries.filter(e => !e.deletedAt && e.status === 'active').length
+  const pendingApprovals = state.approvals.filter(a => a.status === 'pending').length
+  const queuedMsgs = state.messages.filter(m => m.status === 'queued').length
+
+  const counts: Partial<Record<ViewKey, { value: number; alert?: boolean }>> = {
+    memory: { value: activeMem },
+    pipeline: { value: pendingApprovals, alert: pendingApprovals > 0 },
+    prospects: { value: state.prospects.length },
+    talk: { value: queuedMsgs },
+  }
+
+  return (
+    <nav
+      ref={navRef}
+      aria-label="Primary navigation"
+      onMouseLeave={() => setHover(h => ({ ...h, opacity: 0 }))}
+      className="relative space-y-0.5"
+    >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 rounded-lg bg-surface-2/90 transition-all duration-200 ease-out"
+        style={{ transform: `translate3d(0, ${hover.top}px, 0)`, height: hover.height, opacity: hover.opacity }}
+      />
+      {NAV_ITEMS.map(item => {
+        const Icon = item.icon
+        const active = view === item.view
+        const badge = counts[item.view]
+        return (
+          <button
+            key={item.view}
+            type="button"
+            onMouseEnter={e => {
+              const parent = navRef.current?.getBoundingClientRect()
+              const rect = e.currentTarget.getBoundingClientRect()
+              if (parent) setHover({ top: rect.top - parent.top, height: rect.height, opacity: 1 })
+            }}
+            onClick={() => {
+              navigate(item.view)
+              onNavigate?.()
+            }}
+            className={cn(
+              'relative z-10 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors',
+              active ? 'bg-surface-2 text-ink shadow-[inset_2px_0_0_var(--primary)]' : 'text-muted hover:text-ink',
+            )}
+          >
+            <Icon className={cn('size-4 shrink-0', active && 'text-primary')} />
+            <span className="truncate">{item.label}</span>
+            {badge && badge.value > 0 ? (
+              <span
+                className={cn(
+                  'ml-auto rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular leading-none',
+                  badge.alert ? 'bg-primary-soft text-primary' : 'bg-surface-3/80 text-muted',
+                )}
+              >
+                {badge.value}
+              </span>
+            ) : null}
+          </button>
+        )
+      })}
+    </nav>
+  )
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const { setCmdOpen, openDrawer, presence, syncMemory, syncStatus, hubUrl } = useApp()
+  const [mobileOpen, setMobileOpen] = useState(false)
+
+  return (
+    <div className="flex min-h-dvh bg-bg text-ink">
+      <aside className="sticky top-0 hidden h-dvh w-[238px] shrink-0 flex-col border-r border-line bg-sidebar lg:flex">
+        <div className="border-b border-line px-4 py-4">
+          <Brand />
+        </div>
+        <div className="flex-1 overflow-y-auto px-3 py-4">
+          <SidebarNav />
+        </div>
+        <div className="space-y-2.5 border-t border-line p-3.5">
+          <div className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-[11px] text-muted">
+            <ShieldCheck className="size-3.5 shrink-0 text-primary" />
+            <span className="leading-snug">Exact-word approval gate is active</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => openDrawer({ kind: 'hub', mode: 'edit' })}
+            className="flex w-full items-center justify-between rounded-lg border border-line bg-surface px-2.5 py-2 text-[11.5px] text-muted transition-colors hover:border-line-strong hover:text-ink"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Settings2 className="size-3.5 shrink-0" />
+              <span className="truncate">{hubUrl.includes('workers.dev') ? 'Cloud Hub' : 'Local Bridge'}</span>
+            </span>
+            <PresenceBadge state={presence.antigravity} />
+          </button>
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-[var(--z-sticky)] flex h-14 items-center gap-3 border-b border-line bg-bg/90 px-4 backdrop-blur-md lg:px-6">
+          <button
+            type="button"
+            aria-label="Open navigation"
+            onClick={() => setMobileOpen(true)}
+            className="flex size-8 items-center justify-center rounded-lg border border-line bg-surface text-muted lg:hidden"
+          >
+            <Menu className="size-4" />
+          </button>
+
+          <div className="hidden items-center gap-2 md:flex">
+            <span className="font-mono text-[10px] uppercase tracking-[0.09em] text-muted">Antigravity</span>
+            <PresenceBadge state={presence.antigravity} />
+            <span className="mx-1 text-line-strong">·</span>
+            <span className="font-mono text-[10px] uppercase tracking-[0.09em] text-muted">opencode</span>
+            <PresenceBadge state={presence.opencode} />
+            <span className="mx-1 text-line-strong">·</span>
+            <span className="font-mono text-[10px] uppercase tracking-[0.09em] text-muted">Muse</span>
+            <PresenceBadge state={presence.jarvis} />
+          </div>
+
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void syncMemory()}
+              disabled={syncStatus.kind === 'syncing'}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-[12px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface-2 disabled:opacity-50"
+            >
+              <RefreshCw className={cn('size-3.5 text-primary', syncStatus.kind === 'syncing' && 'animate-spin')} />
+              <span className="hidden sm:inline">{syncStatus.kind === 'syncing' ? 'Syncing…' : 'Sync'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-[12px] text-muted transition-colors hover:border-line-strong hover:text-ink"
+            >
+              <Command className="size-3.5" />
+              <span className="hidden sm:inline">Search</span>
+              <kbd className="rounded border border-line bg-surface-2 px-1 py-0.5 font-mono text-[10px] text-muted">⌘K</kbd>
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 lg:px-6 lg:py-6">{children}</main>
+      </div>
+
+      <DrawerPrimitive.Root open={mobileOpen} onOpenChange={setMobileOpen} direction="left">
+        <DrawerPrimitive.Portal>
+          <DrawerPrimitive.Overlay className="dialog-overlay fixed inset-0 z-[var(--z-backdrop)] bg-black/60 backdrop-blur-[2px]" />
+          <DrawerPrimitive.Content className="fixed inset-y-0 left-0 z-[var(--z-modal)] flex w-[264px] flex-col border-r border-line bg-sidebar p-4 shadow-popover">
+            <div className="mb-5 border-b border-line pb-4">
+              <Brand />
+            </div>
+            <SidebarNav onNavigate={() => setMobileOpen(false)} />
+          </DrawerPrimitive.Content>
+        </DrawerPrimitive.Portal>
+      </DrawerPrimitive.Root>
+    </div>
+  )
+}

@@ -1,35 +1,91 @@
-# Aayam Command Center — React (SX stack)
+# Aayam MindPalace v3
 
-React 19 + TypeScript + Vite, Tailwind CSS v4, shadcn-style UI on Radix
-(dialog, checkbox, progress, separator, label, slot), Lucide icons,
-Instrument Sans Variable + JetBrains Mono Variable (Fontsource), cmdk
-command menu (⌘K), sonner toasts, @number-flow/react animated numbers,
-cva + clsx + tailwind-merge. Same stack as Aayamz/Techademy-SX.
+React 19 + TypeScript + Vite, Tailwind CSS v4, Radix UI (`dialog`, `context-menu`, `checkbox`, `progress`, `separator`, `label`, `slot`), `vaul` slide-over drawers, Lucide icons, Instrument Sans Variable + JetBrains Mono Variable, `cmdk` command palette, `sonner` toasts, and `@number-flow/react`.
 
-Data: seed in `src/lib/data.ts`, edits save to localStorage
-(`aayam-command-center-v2`, same key as static version), Export/Import JSON.
+Data seeds from `src/lib/data.ts`, migrates automatically from `aayam-command-center-v2`, and persists locally under `aayam-mindpalace-v3`.
 
-Run: `npm install && npm run dev` (127.0.0.1:4174)
-Build: `npm run build` → `dist/`. Deploy to Vercel only when Aayam says.
-Talk-to-Jarvis is a queue + copy; live replies need backend + API key.
+## Local Development
 
-## v2 functionality (22 Dec 2026, localhost only, not deployed)
-- Unified memory panel + packet export/import + bridge sync. See docs/UNIFIED-MEMORY-AND-ROUTES.md
-- Agent routes: Jarvis / Antigravity / opencode, presence check, queue, poll replies.
-  Local bridge: `BRIDGE_TOKEN=secret node bridge/server.mjs` on Aayam's system.
-- Interactive neural sphere: drag rotate, scroll zoom, click node/branch, sphere/helix/orbit shapes, inspector.
-- UX: status strip, agent switcher in header, operator-question layout.
+```bash
+npm install
+npm start               # starts local hub (:8790) + memory worker + web UI (:4174)
+npm run start:prod      # same, but serves the built dist/ (run npm run build first)
+npm run dev             # web UI only (http://127.0.0.1:4174)
+npm run build           # tsc --noEmit && vite build
+npm test                # Vitest: memory merge, presence, graph, Muse brief
+npm run test:bridge     # Node test runner: bridge collectors, Muse push, ECC vault
+npm run test:coverage   # 80%+ coverage gate on core lib modules
+npm run lint            # oxlint src bridge scripts
+npm run ecc:scan        # show discovered ECC vaults + entry count
+npm run sources:scan    # show every local memory source + unique entry count
+npm run muse:push -- <file-or-dir>   # push Muse memory to a hub (needs MUSE_TOKEN)
+```
 
-## Editing (Antigravity / opencode / Jarvis)
-Clone this repo, `npm install`, `npm run dev`, edit on localhost first.
-Push to GitHub when done; deploy to Vercel (aayam-command-center, SSO locked)
-only when Aayam says push. Never commit token.txt, tunnel-url.txt, .env.
+`npm start` launches the local hub, the outbound memory worker, and the Vite dev server in one terminal with prefixed logs (`[hub]`, `[worker]`, `[web]`). Open http://127.0.0.1:4174; the UI pulls hub memory automatically on load and every 30s, so ECC, Antigravity, OpenCode, and Muse entries appear without pressing **Sync** (**Sync** still pushes local edits back). `Ctrl+C` stops all three. If a local hub is already running on `:8790`, the launcher reuses it. Ports can be changed with `BRIDGE_PORT` / `WEB_PORT`.
 
-## Bridge + dashboard sync
-Bridge lives in `bridge/` (server.mjs + tunnel.mjs). On Aayam's PC run
-start-with-tunnel from the bridge package, paste the printed
-https://….tunnelmole.net URL as the shared endpoint in the dashboard Talk
-panel, plus token from token.txt, then Presence → Sync to bridge.
-Antigravity/opencode: paste watcher prompt, read bridge memory first,
-export instincts/current work to bridge memory so dashboard populates.
-See docs/UNIFIED-MEMORY-AND-ROUTES.md for APIs.
+To feed a deployed Cloudflare Hub from this machine, start with `HUB_URL=https://<hub>.workers.dev HUB_TOKEN=<token> npm start` (the worker pushes there while the local UI stays on `:8790`).
+
+Push to GitHub and deploy to Vercel only after previewing on `localhost` and confirming. Never commit `token.txt`, `tunnel-url.txt`, or `.env`.
+
+## Architecture (v3)
+
+- **UI System (`Techademy-SX` pattern):** Persistent `AppShell` sidebar + mobile `vaul` drawer, 6 dedicated views (`Overview`, `Mind Sphere`, `Unified Memory`, `Pipeline & Approvals`, `Prospects`, `Agent Talk`), right-click `EntityContextMenu`, slide-over `EntityDrawer`, `spotlight-card` KPI strip, and `beam-card` approval-gated cards.
+- **Mind Sphere 2.0 (`src/components/NeuronSphere.tsx` + `src/lib/graph.ts`):** Clustered neural canvas with `clusters | sphere | helix | orbit` morphing, semantic cross-links, gold signal pulses, collision-culled labels, and click-to-open drawers. Scroll (or `+` / `-`) zooms from `0.35x` to `3.6x`; double-click or `0` resets the view.
+- **Cloud Hub (`hub/`):** Cloudflare Worker + D1 database providing a stable HTTPS endpoint (eliminating `tunnelmole` URLs) with SHA-256 timing-safe Bearer auth, LWW memory sync, exact-word approvals, agent heartbeats, and a `MUSE_WEBHOOK_URL` adapter slot.
+- **Memory Worker (`bridge/worker.mjs` + `bridge/sources.mjs`):** Outbound Node daemon that aggregates three local sources into one LWW stream:
+  - **ECC** `ecc.memory.v1` vaults (new plugin install `~/.gemini/config/plugins/ecc/.ecc/memory/project`, legacy `~/.ecc/memory/project`, project-local `.ecc/memory/project`, or `ECC_MEMORY_DIR`).
+  - **Antigravity** conversation history (`~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl` + annotations; override with `ANTIGRAVITY_HOME`).
+  - **OpenCode** SQLite history (`~/.local/share/opencode/opencode.db`, read-only via `node:sqlite`; override with `OPENCODE_DB`).
+  It pushes changed entries, posts heartbeats with per-source counts, and polls queued messages without exposing your PC. Agent presence only turns green on a heartbeat fresher than 90s.
+- **Muse Remote Write (`bridge/muse-memory.mjs` + `/api/v1/memory/sync`):** Muse runs on its own computer. With `MUSE_TOKEN` configured on the hub (or local bridge), Muse can `POST /api/v1/memory/sync` its own `muse-*` entries (`source: Muse`, `trust: unreviewed`). It cannot touch approvals, messages, or other sources' entries. Supabase is not required.
+- **Local Fallback (`bridge/server.mjs`):** Zero-dependency atomic local HTTP bridge (`http://127.0.0.1:8790`) for offline/local-only previews.
+
+## Local Memory Preview
+
+```bash
+npm start                         # hub + worker + web UI in one command
+# or run the pieces separately:
+npm run sources:scan              # verify ECC, Antigravity, and OpenCode are discovered
+node bridge/server.mjs            # terminal 1 - local bridge on :8790
+node bridge/worker.mjs --once     # terminal 2 - push memory + heartbeat
+# then open http://127.0.0.1:4174, Hub settings -> http://127.0.0.1:8790, click Sync
+```
+
+Override discovery with `ECC_MEMORY_DIR` (`;`-separated directories on Windows), `ANTIGRAVITY_HOME`, or `OPENCODE_DB`. Limit sources with `MEMORY_SOURCES=ecc,antigravity,opencode` (any subset). Point `HUB_URL` / `HUB_TOKEN` at a deployed Cloudflare Hub. `--once` runs a single tick and exits; default interval is 20s (minimum 5s).
+
+## Muse on Its Own Computer
+
+```bash
+# 1. On the hub: set the secret once
+cd hub
+npx wrangler secret put MUSE_TOKEN
+
+# 2. On Muse's machine: point at the hub and push a folder of Markdown/JSON notes
+HUB_URL=https://mindpalace-hub.<subdomain>.workers.dev \
+MUSE_TOKEN=<muse-token> \
+node bridge/muse-memory.mjs /path/to/muse-memory
+```
+
+Markdown files use optional frontmatter (`title`, `scope`, `status`, `updated_at`); JSON files can be a single entry or `{ "entries": [...] }`. Ids are always prefixed `muse-`, source is forced to `Muse`, and trust stays `unreviewed`. Muse can also `GET /api/v1/memory` and `GET /api/v1/packet` to read the palace. The local bridge honors `MUSE_TOKEN` the same way when started with it set.
+
+## Deploying the Cloudflare Hub (`hub/`)
+
+```bash
+cd hub
+npx wrangler d1 create mindpalace-hub
+# Paste the returned database_id into hub/wrangler.jsonc
+npx wrangler d1 execute mindpalace-hub --remote --file=schema.sql
+npx wrangler secret put DASHBOARD_TOKEN
+# Optional agent roles: ANTIGRAVITY_TOKEN, OPENCODE_TOKEN, MUSE_TOKEN, MUSE_WEBHOOK_URL
+npx wrangler deploy
+```
+
+## Migrating Legacy Bridge Data
+
+```bash
+HUB_URL=https://mindpalace-hub.<subdomain>.workers.dev \
+HUB_TOKEN=<your-token> \
+node bridge/migrate-from-json.mjs c:/Users/Admin/Downloads/aayam-bridge/data.json
+```
+
+See `docs/UNIFIED-MEMORY-AND-ROUTES.md` for full API and memory contract details.

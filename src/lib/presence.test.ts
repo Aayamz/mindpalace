@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { HEARTBEAT_FRESH_MS, presenceFromHealth } from '@/lib/presence'
+import type { HubHealthResponse } from '@/types/domain'
+
+const NOW = Date.parse('2026-12-22T05:00:00.000Z')
+const iso = (deltaMs: number) => new Date(NOW + deltaMs).toISOString()
+
+const health = (overrides: Partial<HubHealthResponse> = {}): HubHealthResponse => ({
+  ok: true,
+  museAdapter: 'copy-packet',
+  heartbeats: [],
+  ...overrides,
+})
+
+describe('presenceFromHealth', () => {
+  it('marks agents online only when their heartbeat is fresh', () => {
+    const result = presenceFromHealth(
+      health({
+        heartbeats: [
+          { agent: 'antigravity', last_seen: iso(-10_000) },
+          { agent: 'opencode', last_seen: iso(-HEARTBEAT_FRESH_MS + 1) },
+        ],
+      }),
+      NOW,
+    )
+    expect(result).toEqual({ jarvis: 'copy-packet', antigravity: 'online', opencode: 'online' })
+  })
+
+  it('marks stale heartbeats offline', () => {
+    const result = presenceFromHealth(
+      health({
+        heartbeats: [
+          { agent: 'antigravity', last_seen: iso(-HEARTBEAT_FRESH_MS - 1) },
+          { agent: 'opencode', last_seen: iso(-10 * 60_000) },
+        ],
+      }),
+      NOW,
+    )
+    expect(result).toEqual({ jarvis: 'copy-packet', antigravity: 'offline', opencode: 'offline' })
+  })
+
+  it('marks missing or malformed heartbeats offline', () => {
+    const result = presenceFromHealth(
+      health({ heartbeats: [{ agent: 'antigravity', last_seen: 'not-a-date' }] }),
+      NOW,
+    )
+    expect(result).toEqual({ jarvis: 'copy-packet', antigravity: 'offline', opencode: 'offline' })
+  })
+
+  it('shows Jarvis online only when the Muse webhook adapter is active', () => {
+    expect(presenceFromHealth(health({ museAdapter: 'webhook' }), NOW).jarvis).toBe('online')
+    expect(presenceFromHealth(health({ museAdapter: 'copy-packet' }), NOW).jarvis).toBe('copy-packet')
+  })
+
+  it('ignores heartbeats stamped in the future beyond one interval', () => {
+    const result = presenceFromHealth(
+      health({
+        heartbeats: [
+          { agent: 'antigravity', last_seen: iso(HEARTBEAT_FRESH_MS + 1) },
+          { agent: 'opencode', last_seen: iso(5_000) },
+        ],
+      }),
+      NOW,
+    )
+    expect(result.antigravity).toBe('offline')
+    expect(result.opencode).toBe('online')
+  })
+})

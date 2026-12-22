@@ -6,3 +6,6 @@ tunnel-url.txt
 *.log
 screenshot*.png
 .DS_Store
+bridge/data.json
+bridge/data.json.tmp
+coverage/
