@@ -49,7 +49,7 @@ interface AppContextValue {
   setHubConfig: (url: string, token: string) => void
   museAdapter: MuseAdapterState
   syncStatus: SyncStatus
-  checkPresence: (quiet?: boolean) => Promise<void>
+  checkPresence: (quiet?: boolean, override?: { url: string; token: string }) => Promise<void>
   syncMemory: () => Promise<void>
   importPacket: (file: File) => Promise<void>
   exportJson: () => void
@@ -153,19 +153,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const checkPresence = useCallback(
-    async (quiet = false) => {
-      if (!hubUrl.trim()) {
+    async (quiet = false, override?: { url: string; token: string }) => {
+      const targetUrl = (override?.url ?? hubUrl).trim()
+      const targetToken = (override?.token ?? hubToken).trim()
+      if (!targetUrl) {
         setPresence({ jarvis: 'copy-packet', antigravity: 'unknown', opencode: 'unknown' })
         if (!quiet) toast.error('No Hub URL set — open Hub settings to connect.')
         return
       }
-      if (isMixedContentBlocked(hubUrl)) {
+      if (isMixedContentBlocked(targetUrl)) {
         setPresence({ jarvis: 'copy-packet', antigravity: 'blocked', opencode: 'blocked' })
         if (!quiet) toast.error('Blocked: HTTPS page cannot call HTTP localhost. Use Cloudflare Hub.')
         return
       }
       setPresence(p => ({ ...p, antigravity: 'checking', opencode: 'checking' }))
-      const res = await hubClient.health(hubUrl, hubToken)
+      const res = await hubClient.health(targetUrl, targetToken)
       if (!res.ok || !res.data?.ok) {
         setPresence({ jarvis: 'copy-packet', antigravity: 'offline', opencode: 'offline' })
         if (!quiet) toast.error(res.error || 'Hub unreachable')

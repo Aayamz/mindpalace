@@ -246,7 +246,7 @@ export function EntityDrawer() {
       closeDrawer()
     } else if (drawer.kind === 'hub') {
       setHubConfig(form.url || '', form.token || '')
-      void checkPresence(false)
+      void checkPresence(false, { url: form.url || '', token: form.token || '' })
       closeDrawer()
     }
   }
