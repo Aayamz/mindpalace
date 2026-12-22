@@ -1,6 +1,7 @@
 import { Toaster } from 'sonner'
 import { CommandMenu } from '@/components/CommandMenu'
 import { EntityDrawer } from '@/components/EntityDrawer'
+import { ActivityPage } from '@/pages/ActivityPage'
 import { AppShell } from '@/components/layout/AppShell'
 import { AppProvider, useApp } from '@/context/app-context'
 import { MemoryPage } from '@/pages/MemoryPage'
@@ -21,6 +22,7 @@ function MindPalaceShell() {
       {view === 'pipeline' && <PipelinePage />}
       {view === 'prospects' && <ProspectsPage />}
       {view === 'talk' && <TalkPage />}
+      {view === 'activity' && <ActivityPage />}
       <EntityDrawer />
       <CommandMenu />
     </AppShell>

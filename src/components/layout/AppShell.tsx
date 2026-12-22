@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Drawer as DrawerPrimitive } from 'vaul'
 import {
+  Bell,
   Brain,
   Columns3,
   Command,
@@ -25,6 +26,7 @@ const NAV_ITEMS: Array<{ view: ViewKey; label: string; icon: typeof LayoutDashbo
   { view: 'pipeline', label: 'Pipeline & approvals', icon: Columns3 },
   { view: 'prospects', label: 'Prospects', icon: Users },
   { view: 'talk', label: 'Agent talk', icon: MessageSquare },
+  { view: 'activity', label: 'Agent activity', icon: Bell },
 ]
 
 function Brand() {
@@ -79,6 +81,7 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
           <button
             key={item.view}
             type="button"
+            aria-current={active ? 'page' : undefined}
             onMouseEnter={e => {
               const parent = navRef.current?.getBoundingClientRect()
               const rect = e.currentTarget.getBoundingClientRect()

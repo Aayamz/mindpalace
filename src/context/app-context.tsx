@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { hubClient, isMixedContentBlocked } from '@/lib/hubClient'
+import { getQueuedActivity, queueActivity, removeQueuedActivity, taskActivity } from '@/lib/activity'
 import { presenceFromHealth } from '@/lib/presence'
 import { createInitialState, hydrateState, mergeMemoryEntries } from '@/lib/store'
 import { uid } from '@/lib/utils'
@@ -103,6 +104,7 @@ function downloadJson(name: string, obj: unknown) {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [view, setView] = useState<ViewKey>('overview')
   const [state, setState] = useState<MindPalaceState>(loadState)
+  const tasksRef = useRef(state.tasks)
   const [drawer, setDrawer] = useState<DrawerState>(null)
   const [cmdOpen, setCmdOpen] = useState(false)
   const [activeAgent, setActiveAgent] = useState<AgentId>('antigravity')
@@ -124,6 +126,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(STATE_KEY, JSON.stringify(state))
     } catch {}
   }, [state])
+
+  useEffect(() => {
+    tasksRef.current = state.tasks
+  }, [state.tasks])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -234,6 +240,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [hubUrl, hubToken],
   )
 
+  const activityFlushRunning = useRef(false)
+  const flushActivityOutbox = useCallback(async () => {
+    if (!hubUrl.trim() || isMixedContentBlocked(hubUrl) || activityFlushRunning.current) return
+    activityFlushRunning.current = true
+    try {
+      for (const event of getQueuedActivity()) {
+        const result = await hubClient.pushActivity(hubUrl, hubToken, event)
+        if (!result.ok) break
+        removeQueuedActivity([event.id])
+      }
+    } catch {
+      // Keep queued events for the next retry if storage or the hub is unavailable.
+    } finally {
+      activityFlushRunning.current = false
+    }
+  }, [hubUrl, hubToken])
+
+  const enqueueActivity = useCallback(
+    (event: ReturnType<typeof taskActivity>) => {
+      try {
+        queueActivity(event)
+        void flushActivityOutbox()
+      } catch {
+        toast.error('Could not save this update for agent sync. Check browser storage.')
+      }
+    },
+    [flushActivityOutbox],
+  )
+
+  useEffect(() => {
+    void flushActivityOutbox()
+    const id = window.setInterval(() => void flushActivityOutbox(), 10000)
+    return () => window.clearInterval(id)
+  }, [flushActivityOutbox])
+
   const syncMemory = useCallback(async () => {
     if (!hubUrl.trim()) {
       const msg = 'No Hub URL set — open Hub settings to connect.'
@@ -321,8 +362,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const resetAll = useCallback(() => {
     const prev = state
-    setState(createInitialState())
-    toast('Reset to seed data', { action: { label: 'Undo', onClick: () => setState(prev) } })
+    const initial = createInitialState()
+    tasksRef.current = initial.tasks
+    setState(initial)
+    toast('Reset to seed data', {
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          tasksRef.current = prev.tasks
+          setState(prev)
+        },
+      },
+    })
   }, [state])
 
   const upsertMemory = useCallback((input: Omit<MemoryEntry, 'id' | 'updatedAt'> & { id?: string }) => {
@@ -447,17 +498,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const upsertTask = useCallback((input: Omit<Task, 'id'> & { id?: string }) => {
     const item: Task = { ...input, id: input.id || uid('task') }
+    const exists = tasksRef.current.some(t => t.id === item.id)
+    tasksRef.current = exists
+      ? tasksRef.current.map(t => (t.id === item.id ? item : t))
+      : [item, ...tasksRef.current]
     setState(s => {
-      const exists = s.tasks.some(t => t.id === item.id)
-      return { ...s, tasks: exists ? s.tasks.map(t => (t.id === item.id ? item : t)) : [item, ...s.tasks] }
+      const existsNow = s.tasks.some(t => t.id === item.id)
+      return {
+        ...s,
+        tasks: existsNow ? s.tasks.map(t => (t.id === item.id ? item : t)) : [item, ...s.tasks],
+      }
     })
-    toast.success(input.id ? 'Task updated' : 'Task created')
-  }, [])
+    enqueueActivity(taskActivity(exists ? 'task.updated' : 'task.created', item))
+    toast.success(exists ? 'Task updated' : 'Task created')
+  }, [enqueueActivity])
 
   const moveTaskColumn = useCallback(
     (id: string, column: TaskColumn) => {
-      const target = state.tasks.find(t => t.id === id)
-      if (!target) return
+      const target = tasksRef.current.find(t => t.id === id)
+      const done = column === 'done'
+      if (!target || (target.column === column && target.done === done)) return
       if (column === 'done' && target.approvalId) {
         const apr = state.approvals.find(a => a.id === target.approvalId)
         if (apr && apr.status !== 'approved' && apr.status !== 'sent') {
@@ -465,46 +525,49 @@ export function AppProvider({ children }: { children: ReactNode }) {
           return
         }
       }
+      tasksRef.current = tasksRef.current.map(t => (t.id === id ? { ...t, column, done: column === 'done' } : t))
       setState(s => ({
         ...s,
         tasks: s.tasks.map(t => (t.id === id ? { ...t, column, done: column === 'done' } : t)),
       }))
+      enqueueActivity(taskActivity(column === 'done' ? 'task.completed' : 'task.updated', target))
     },
-    [state.tasks, state.approvals],
+    [state.approvals, enqueueActivity],
   )
 
   const toggleTask = useCallback((id: string) => {
-    setState(s => ({
-      ...s,
-      tasks: s.tasks.map(t =>
-        t.id === id ? { ...t, done: !t.done, column: !t.done ? 'done' : 'active' } : t,
-      ),
-    }))
-  }, [])
+    const target = tasksRef.current.find(t => t.id === id)
+    if (!target) return
+    moveTaskColumn(id, target.done ? 'active' : 'done')
+  }, [moveTaskColumn])
 
   const deleteTask = useCallback(
     (id: string) => {
-      const prev = state.tasks.find(t => t.id === id)
+      const prev = tasksRef.current.find(t => t.id === id)
+      if (!prev) return
+      tasksRef.current = tasksRef.current.filter(t => t.id !== id)
+      enqueueActivity(taskActivity('task.deleted', prev))
       setState(s => ({
         ...s,
         tasks: s.tasks.filter(t => t.id !== id),
-        tombstones: { ...s.tombstones, tasks: [...s.tombstones.tasks, id] },
+        tombstones: { ...s.tombstones, tasks: [...new Set([...s.tombstones.tasks, id])] },
       }))
-      if (prev) {
-        toast('Task deleted', {
-          action: {
-            label: 'Undo',
-            onClick: () =>
-              setState(s => ({
-                ...s,
-                tasks: [prev, ...s.tasks],
-                tombstones: { ...s.tombstones, tasks: s.tombstones.tasks.filter(x => x !== id) },
-              })),
+      toast('Task deleted', {
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            tasksRef.current = [prev, ...tasksRef.current.filter(t => t.id !== id)]
+            setState(s => ({
+              ...s,
+              tasks: [prev, ...s.tasks.filter(t => t.id !== id)],
+              tombstones: { ...s.tombstones, tasks: s.tombstones.tasks.filter(x => x !== id) },
+            }))
+            enqueueActivity(taskActivity('task.restored', prev))
           },
-        })
-      }
+        },
+      })
     },
-    [state.tasks],
+    [enqueueActivity],
   )
 
   const upsertProspect = useCallback((input: Omit<Prospect, 'id'> & { id?: string }) => {

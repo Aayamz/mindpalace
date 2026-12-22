@@ -29,15 +29,16 @@ Push to GitHub and deploy to Vercel only after previewing on `localhost` and con
 
 ## Architecture (v3)
 
-- **UI System (`Techademy-SX` pattern):** Persistent `AppShell` sidebar + mobile `vaul` drawer, 6 dedicated views (`Overview`, `Mind Sphere`, `Unified Memory`, `Pipeline & Approvals`, `Prospects`, `Agent Talk`), right-click `EntityContextMenu`, slide-over `EntityDrawer`, `spotlight-card` KPI strip, and `beam-card` approval-gated cards.
+- **UI System (`Techademy-SX` pattern):** Persistent `AppShell` sidebar + mobile `vaul` drawer, 7 dedicated views (`Overview`, `Mind Sphere`, `Unified Memory`, `Pipeline & Approvals`, `Prospects`, `Agent Talk`, `Agent Activity`), right-click `EntityContextMenu`, slide-over `EntityDrawer`, `spotlight-card` KPI strip, and `beam-card` approval-gated cards.
 - **Mind Sphere 2.0 (`src/components/NeuronSphere.tsx` + `src/lib/graph.ts`):** Clustered neural canvas with `clusters | sphere | helix | orbit` morphing, semantic cross-links, gold signal pulses, collision-culled labels, and click-to-open drawers. Scroll (or `+` / `-`) zooms from `0.35x` to `3.6x`; double-click or `0` resets the view.
-- **Cloud Hub (`hub/`):** Cloudflare Worker + D1 database providing a stable HTTPS endpoint (eliminating `tunnelmole` URLs) with SHA-256 timing-safe Bearer auth, LWW memory sync, exact-word approvals, agent heartbeats, and a `MUSE_WEBHOOK_URL` adapter slot.
+- **Cloud Hub (`hub/`):** Cloudflare Worker + D1 database providing a stable HTTPS endpoint (eliminating `tunnelmole` URLs) with SHA-256 timing-safe Bearer auth, LWW memory sync, exact-word approvals, agent heartbeats, a cursor-based activity feed, and a `MUSE_WEBHOOK_URL` adapter slot.
 - **Memory Worker (`bridge/worker.mjs` + `bridge/sources.mjs`):** Outbound Node daemon that aggregates three local sources into one LWW stream:
   - **ECC** `ecc.memory.v1` vaults (new plugin install `~/.gemini/config/plugins/ecc/.ecc/memory/project`, legacy `~/.ecc/memory/project`, project-local `.ecc/memory/project`, or `ECC_MEMORY_DIR`).
   - **Antigravity** conversation history (`~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl` + annotations; override with `ANTIGRAVITY_HOME`).
   - **OpenCode** SQLite history (`~/.local/share/opencode/opencode.db`, read-only via `node:sqlite`; override with `OPENCODE_DB`).
   It pushes changed entries, posts heartbeats with per-source counts, and polls queued messages without exposing your PC. Agent presence only turns green on a heartbeat fresher than 90s.
-- **Muse Remote Write (`bridge/muse-memory.mjs` + `/api/v1/memory/sync`):** Muse runs on its own computer. With `MUSE_TOKEN` configured on the hub (or local bridge), Muse can `POST /api/v1/memory/sync` its own `muse-*` entries (`source: Muse`, `trust: unreviewed`). It cannot touch approvals, messages, or other sources' entries. Supabase is not required.
+- **Agent Activity & Work (`bridge/agent-updates.mjs`, `/api/v1/activity`, `/api/v1/work-items`):** Dashboard task changes enter a cursor-based feed; agent machines poll by cursor and receive a Markdown digest. Antigravity, OpenCode, Muse, and Instinct can submit tasks, drafts, or notes, with source identity forced from their own token and retries made idempotent. The dashboard lets you decide whether to add submissions to tasks, approval-gated drafts, or memory. Agent credentials cannot read approvals/messages or approve/publish.
+- **Remote Agent Write:** Muse and Instinct can run on separate computers with their own role tokens. Memory sync forces source labels/ID prefixes (`Muse`/`muse-*`, `Instinct`/`instinct-*`) and unreviewed trust; both can submit work items without approval or publishing access. Muse's file collector remains `bridge/muse-memory.mjs`; Instinct can use the same memory-sync contract. Supabase is not required.
 - **Local Fallback (`bridge/server.mjs`):** Zero-dependency atomic local HTTP bridge (`http://127.0.0.1:8790`) for offline/local-only previews.
 
 ## Local Memory Preview
@@ -76,7 +77,7 @@ npx wrangler d1 create mindpalace-hub
 # Paste the returned database_id into hub/wrangler.jsonc
 npx wrangler d1 execute mindpalace-hub --remote --file=schema.sql
 npx wrangler secret put DASHBOARD_TOKEN
-# Optional agent roles: ANTIGRAVITY_TOKEN, OPENCODE_TOKEN, MUSE_TOKEN, MUSE_WEBHOOK_URL
+# Agent roles: ANTIGRAVITY_TOKEN, OPENCODE_TOKEN, MUSE_TOKEN, INSTINCT_TOKEN
 npx wrangler deploy
 ```
 

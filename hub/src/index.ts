@@ -1,9 +1,9 @@
 // MindPalace Cloud Hub — Cloudflare Worker + D1
 // Permanent HTTPS endpoint replacing fragile tunnelmole URLs.
 // Auth: timing-safe SHA-256 comparison against Worker secrets:
-//   DASHBOARD_TOKEN, ANTIGRAVITY_TOKEN, OPENCODE_TOKEN, MUSE_TOKEN
-// Muse is read-only except for POST /api/v1/memory/sync, where it may only write
-// its own `muse-` prefixed entries (source forced to "Muse", trust unreviewed).
+//   DASHBOARD_TOKEN, ANTIGRAVITY_TOKEN, OPENCODE_TOKEN, MUSE_TOKEN, INSTINCT_TOKEN
+// Agent roles can read the shared feed, sync only their own memory source, and
+// submit task/draft/note work items. Only the dashboard can approve or publish.
 // Run `npx wrangler types` after setting your D1 database_id.
 
 interface D1PreparedStatement {
@@ -25,12 +25,28 @@ export interface Env {
   ANTIGRAVITY_TOKEN?: string
   OPENCODE_TOKEN?: string
   MUSE_TOKEN?: string
+  INSTINCT_TOKEN?: string
   // Optional future webhook slot for Meta Muse / external assistant
   MUSE_WEBHOOK_URL?: string
   MUSE_WEBHOOK_SECRET?: string
 }
 
-type AgentRole = 'dashboard' | 'antigravity' | 'opencode' | 'muse'
+type AgentRole = 'dashboard' | 'antigravity' | 'opencode' | 'muse' | 'instinct'
+
+type WorkKind = 'task' | 'draft' | 'note'
+type ActivityType = 'task.created' | 'task.updated' | 'task.completed' | 'task.deleted' | 'task.restored' | 'work.submitted'
+
+interface ActivityRow {
+  cursor: number
+  id: string
+  actor: string
+  type: ActivityType
+  summary: string
+  entity_type: string
+  entity_id: string
+  payload_json: string
+  created_at: string
+}
 
 interface MemoryRow {
   id: string
@@ -94,6 +110,7 @@ async function authenticate(req: Request, env: Env): Promise<AgentRole | null> {
     ['antigravity', env.ANTIGRAVITY_TOKEN],
     ['opencode', env.OPENCODE_TOKEN],
     ['muse', env.MUSE_TOKEN],
+    ['instinct', env.INSTINCT_TOKEN],
   ]
   for (const [role, secret] of candidates) {
     if (secret && (await timingSafeEquals(token, secret))) return role
@@ -123,11 +140,40 @@ function json(req: Request, env: Env, status: number, payload: unknown): Respons
   })
 }
 
+const MAX_REQUEST_BYTES = 2_000_000
+
 async function readJson<T>(req: Request): Promise<T | null> {
+  const contentLen = Number(req.headers.get('content-length') || 0)
+  if (contentLen > MAX_REQUEST_BYTES || !req.body) return null
+
+  const reader = req.body.getReader()
+  const chunks: Uint8Array[] = []
+  let byteLength = 0
   try {
-    const contentLen = Number(req.headers.get('content-length') || 0)
-    if (contentLen > 2_000_000) return null
-    return (await req.json()) as T
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      byteLength += value.byteLength
+      if (byteLength > MAX_REQUEST_BYTES) {
+        await reader.cancel()
+        return null
+      }
+      chunks.push(value)
+    }
+  } catch {
+    return null
+  } finally {
+    reader.releaseLock()
+  }
+
+  const bytes = new Uint8Array(byteLength)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes)) as T
   } catch {
     return null
   }
@@ -146,6 +192,38 @@ function mapMemoryRow(row: MemoryRow) {
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at,
   }
+}
+
+function roleSource(role: AgentRole): string | null {
+  if (role === 'muse') return 'Muse'
+  if (role === 'antigravity') return 'Antigravity'
+  if (role === 'opencode') return 'OpenCode'
+  if (role === 'instinct') return 'Instinct'
+  return null
+}
+
+function mapActivityRow(row: ActivityRow) {
+  let payload: Record<string, unknown> = {}
+  try {
+    payload = JSON.parse(row.payload_json) as Record<string, unknown>
+  } catch {}
+  return {
+    cursor: row.cursor,
+    id: row.id,
+    actor: row.actor,
+    type: row.type,
+    summary: row.summary,
+    entityType: row.entity_type,
+    entityId: row.entity_id,
+    payload,
+    createdAt: row.created_at,
+  }
+}
+
+function activityCursor(value: string | null): number {
+  if (!value) return 0
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0
 }
 
 function buildMusePacket(rows: MemoryRow[]): string {
@@ -209,7 +287,7 @@ export default {
     }
 
     if (pathname === '/api/v1/memory' && req.method === 'GET') {
-      const includeDeleted = url.searchParams.get('includeDeleted') === 'true'
+      const includeDeleted = role === 'dashboard' && url.searchParams.get('includeDeleted') === 'true'
       const sql = includeDeleted
         ? 'SELECT * FROM memory_entries ORDER BY updated_at DESC'
         : 'SELECT * FROM memory_entries WHERE deleted_at IS NULL ORDER BY updated_at DESC'
@@ -239,12 +317,153 @@ export default {
       })
     }
 
-    const museCanWriteMemory =
-      role === 'muse' && pathname === '/api/v1/memory/sync' && req.method === 'POST'
-    if (role === 'muse' && req.method !== 'GET' && !museCanWriteMemory) {
+    const agentReadAllowed =
+      req.method === 'GET' &&
+      ['/api/v1/activity', '/api/v1/memory', '/api/v1/packet'].includes(pathname)
+    const agentWriteAllowed =
+      req.method === 'POST' &&
+      role !== 'dashboard' &&
+      ((pathname === '/api/v1/memory/sync' && Boolean(roleSource(role))) || pathname === '/api/v1/work-items')
+    if (role !== 'dashboard' && !agentReadAllowed && !agentWriteAllowed) {
       return json(req, env, 403, {
         error: 'forbidden',
-        message: 'Muse token can only read and write its own memory entries',
+        message: 'Agent credentials may only read activity and memory, sync memory, or submit work items',
+      })
+    }
+
+    if (pathname === '/api/v1/activity' && req.method === 'GET') {
+      const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 50))
+      const hasCursor = url.searchParams.has('after')
+      const after = activityCursor(url.searchParams.get('after'))
+      const statement = hasCursor
+        ? env.DB.prepare(
+            'SELECT * FROM activity_events WHERE cursor > ? ORDER BY cursor ASC LIMIT ?',
+          ).bind(after, limit + 1)
+        : env.DB.prepare('SELECT * FROM activity_events ORDER BY cursor DESC LIMIT ?').bind(limit + 1)
+      const { results } = await statement.all<ActivityRow>()
+      const hasMore = results.length > limit
+      const rows = results.slice(0, limit)
+      if (!hasCursor) rows.reverse()
+      const events = rows.map(mapActivityRow)
+      return json(req, env, 200, {
+        events,
+        nextCursor: events.length ? events[events.length - 1].cursor : after,
+        hasMore,
+      })
+    }
+
+    if (pathname === '/api/v1/activity' && req.method === 'POST') {
+      if (role !== 'dashboard') return json(req, env, 403, { error: 'forbidden', message: 'Dashboard role required' })
+      const body = await readJson<{
+        id?: string
+        type?: string
+        entityId?: string
+        title?: string
+        owner?: string
+        payload?: { title?: string; owner?: string }
+      }>(req)
+      const allowedTypes = new Set(['task.created', 'task.updated', 'task.completed', 'task.deleted', 'task.restored'])
+      const id = typeof body?.id === 'string' ? body.id.trim().slice(0, 120) : ''
+      const type = typeof body?.type === 'string' ? body.type : ''
+      const entityId = typeof body?.entityId === 'string' ? body.entityId.trim().slice(0, 160) : ''
+      const title = typeof body?.title === 'string'
+        ? body.title.trim().slice(0, 160)
+        : typeof body?.payload?.title === 'string'
+          ? body.payload.title.trim().slice(0, 160)
+          : ''
+      const owner = typeof body?.owner === 'string'
+        ? body.owner.trim().slice(0, 32)
+        : typeof body?.payload?.owner === 'string'
+          ? body.payload.owner.trim().slice(0, 32)
+          : ''
+      if (!allowedTypes.has(type) || !entityId || !title) {
+        return json(req, env, 400, { error: 'bad_request', message: 'Valid task activity, entityId, and title are required' })
+      }
+      if (owner && !['aayam', 'jarvis', 'antigravity', 'opencode'].includes(owner)) {
+        return json(req, env, 400, { error: 'bad_request', message: 'Invalid task owner' })
+      }
+      const existing = id
+        ? await env.DB.prepare('SELECT * FROM activity_events WHERE id = ?').bind(id).first<ActivityRow>()
+        : null
+      if (existing) return json(req, env, 200, { ok: true, event: mapActivityRow(existing), duplicate: true })
+
+      const idValue = id || `event-${crypto.randomUUID()}`
+      const action = type.split('.')[1]
+      const verb =
+        action === 'created'
+          ? 'created'
+          : action === 'completed'
+            ? 'completed'
+            : action === 'deleted'
+              ? 'deleted'
+              : action === 'restored'
+                ? 'restored'
+                : 'updated'
+      const summary = `Task ${verb}: ${title}`
+      const createdAt = new Date().toISOString()
+      const payload = owner ? { title, owner } : { title }
+      await env.DB.prepare(
+        'INSERT OR IGNORE INTO activity_events (id, actor, type, summary, entity_type, entity_id, payload_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+        .bind(idValue, 'Dashboard', type, summary, 'task', entityId, JSON.stringify(payload), createdAt)
+        .run()
+      const row = await env.DB.prepare('SELECT * FROM activity_events WHERE id = ?').bind(idValue).first<ActivityRow>()
+      if (!row) return json(req, env, 500, { error: 'storage_error', message: 'Could not save activity event' })
+      return json(req, env, 201, { ok: true, event: mapActivityRow(row), duplicate: false })
+    }
+
+    if (pathname === '/api/v1/work-items' && req.method === 'POST') {
+      const source = roleSource(role)
+      if (!source) return json(req, env, 403, { error: 'forbidden', message: 'Agent credentials required to submit work' })
+      const body = await readJson<{
+        idempotencyKey?: string
+        kind?: string
+        title?: string
+        body?: string
+      }>(req)
+      const kind = typeof body?.kind === 'string' ? body.kind.trim().toLowerCase() : ''
+      const title = typeof body?.title === 'string' ? body.title.trim().slice(0, 160) : ''
+      const text = typeof body?.body === 'string' ? body.body.trim().slice(0, 20_000) : ''
+      if (!['task', 'draft', 'note'].includes(kind) || !title || !text) {
+        return json(req, env, 400, { error: 'bad_request', message: 'kind, title, and body are required' })
+      }
+      const rawKey = typeof body?.idempotencyKey === 'string' ? body.idempotencyKey.trim().slice(0, 100) : ''
+      const key = rawKey.replace(/[^a-zA-Z0-9_-]/g, '') || crypto.randomUUID()
+      const submissionId = `${role}-${key}`
+      const eventId = `submission-${submissionId}`
+      const existing = await env.DB.prepare('SELECT * FROM activity_events WHERE id = ?').bind(eventId).first<ActivityRow>()
+      if (existing) {
+        const event = mapActivityRow(existing)
+        return json(req, env, 200, {
+          ok: true,
+          duplicate: true,
+          event,
+          submission: {
+            id: submissionId,
+            kind: event.payload.kind,
+            title: event.payload.title,
+            body: event.payload.body,
+            source: event.payload.source,
+            status: 'inbox',
+            createdAt: event.createdAt,
+          },
+        })
+      }
+      const createdAt = new Date().toISOString()
+      const summary = `${source} submitted a ${kind}: ${title}`
+      const payload = { kind, title, body: text, source, status: 'inbox' }
+      await env.DB.prepare(
+        'INSERT OR IGNORE INTO activity_events (id, actor, type, summary, entity_type, entity_id, payload_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+        .bind(eventId, source, 'work.submitted', summary, 'submission', submissionId, JSON.stringify(payload), createdAt)
+        .run()
+      const row = await env.DB.prepare('SELECT * FROM activity_events WHERE id = ?').bind(eventId).first<ActivityRow>()
+      if (!row) return json(req, env, 500, { error: 'storage_error', message: 'Could not save work submission' })
+      return json(req, env, 201, {
+        ok: true,
+        duplicate: false,
+        event: mapActivityRow(row),
+        submission: { id: submissionId, kind, title, body: text, source, status: 'inbox', createdAt },
       })
     }
 
@@ -273,10 +492,12 @@ export default {
       let merged = 0
       const stmts: D1PreparedStatement[] = []
 
-      const isMuse = role === 'muse'
-      for (const raw of incoming.slice(0, isMuse ? 200 : 500)) {
+      const forcedSource = roleSource(role)
+      const isAgent = Boolean(forcedSource)
+      const sourcePrefix = role === 'muse' ? 'muse-' : `${role}-`
+      for (const raw of incoming.slice(0, isAgent ? 200 : 500)) {
         const rawId = typeof raw.id === 'string' ? raw.id.trim() : ''
-        const id = (isMuse && rawId && !rawId.startsWith('muse-') ? `muse-${rawId}` : rawId).slice(0, 160)
+        const id = (isAgent && rawId && !rawId.startsWith(sourcePrefix) ? `${sourcePrefix}${rawId}` : rawId).slice(0, 160)
         const text = typeof raw.text === 'string' ? raw.text.trim().slice(0, 4000) : ''
         if (!id || !text) continue
 
@@ -286,8 +507,8 @@ export default {
           .bind(id)
           .first<{ updated_at: string; source: string }>()
 
-        // Muse may only create or update its own entries, never shadow another source's id.
-        if (isMuse && existing && existing.source !== 'Muse') {
+        // An agent may only create or update entries attributed to its own source.
+        if (isAgent && existing && existing.source !== forcedSource) {
           continue
         }
 
@@ -306,17 +527,13 @@ export default {
         const status = ['active', 'superseded', 'archived'].includes(String(raw.status))
           ? String(raw.status)
           : 'active'
-        const trust = isMuse
+        const trust = isAgent
           ? 'unreviewed'
           : ['unreviewed', 'verified'].includes(String(raw.trust))
             ? String(raw.trust)
             : 'unreviewed'
         const confidence = Math.max(0, Math.min(1, Number(raw.confidence ?? 0.85)))
-        const source = isMuse
-          ? 'Muse'
-          : typeof raw.source === 'string'
-            ? raw.source.slice(0, 64)
-            : role
+        const source = forcedSource || (typeof raw.source === 'string' ? raw.source.slice(0, 64) : role)
         const supersededBy = typeof raw.supersededBy === 'string' ? raw.supersededBy : null
         const deletedAt = typeof raw.deletedAt === 'string' ? raw.deletedAt : null
 
