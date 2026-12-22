@@ -42,6 +42,20 @@ CREATE TABLE IF NOT EXISTS approvals (
 
 CREATE INDEX IF NOT EXISTS idx_approvals_status ON approvals(status);
 
+CREATE TABLE IF NOT EXISTS activity_events (
+  cursor INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL UNIQUE,
+  actor TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('task.created', 'task.updated', 'task.completed', 'task.deleted', 'task.restored', 'work.submitted')),
+  summary TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  payload_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_activity_created_at ON activity_events(created_at DESC);
+
 CREATE TABLE IF NOT EXISTS agent_heartbeats (
   agent TEXT PRIMARY KEY,
   last_seen TEXT NOT NULL,

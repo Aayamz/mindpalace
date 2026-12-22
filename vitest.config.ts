@@ -12,7 +12,13 @@ export default defineConfig({
     include: ['src/**/*.test.ts'],
     coverage: {
       provider: 'v8',
-      include: ['src/lib/store.ts', 'src/lib/presence.ts', 'src/lib/graph.ts', 'src/lib/hubClient.ts'],
+      include: [
+        'src/lib/store.ts',
+        'src/lib/presence.ts',
+        'src/lib/graph.ts',
+        'src/lib/hubClient.ts',
+        'src/lib/activity.ts',
+      ],
       thresholds: {
         lines: 80,
         functions: 80,

@@ -1,4 +1,4 @@
-export type ViewKey = 'overview' | 'sphere' | 'memory' | 'pipeline' | 'prospects' | 'talk'
+export type ViewKey = 'overview' | 'sphere' | 'memory' | 'pipeline' | 'prospects' | 'talk' | 'activity'
 
 export type AgentId = 'jarvis' | 'antigravity' | 'opencode'
 export type PresenceState = 'unknown' | 'checking' | 'online' | 'offline' | 'blocked' | 'copy-packet'
@@ -74,6 +74,36 @@ export interface AgentConfig {
   name: string
   role: string
   transport: 'copy-packet' | 'hub'
+}
+
+export type HubActivityType =
+  | 'task.created'
+  | 'task.updated'
+  | 'task.completed'
+  | 'task.deleted'
+  | 'task.restored'
+  | 'work.submitted'
+
+export interface HubActivityEvent {
+  cursor: number
+  id: string
+  actor: string
+  type: HubActivityType
+  summary: string
+  entityType: string
+  entityId: string
+  payload: Record<string, unknown>
+  createdAt: string
+}
+
+export interface AgentWorkSubmission {
+  id: string
+  kind: 'task' | 'draft' | 'note'
+  title: string
+  body: string
+  source: string
+  status: 'inbox'
+  createdAt: string
 }
 
 export interface RouteMessage {

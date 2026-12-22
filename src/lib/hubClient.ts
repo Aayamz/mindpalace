@@ -1,4 +1,12 @@
-import type { AgentId, ApprovalItem, HubHealthResponse, MemoryEntry, RouteMessage } from '@/types/domain'
+import type {
+  AgentId,
+  AgentWorkSubmission,
+  ApprovalItem,
+  HubActivityEvent,
+  HubHealthResponse,
+  MemoryEntry,
+  RouteMessage,
+} from '@/types/domain'
 
 export const isMixedContentBlocked = (endpoint: string) =>
   typeof location !== 'undefined' && location.protocol === 'https:' && /^http:\/\//i.test(endpoint.trim())
@@ -100,6 +108,35 @@ export const hubClient = {
       method: 'POST',
       body: JSON.stringify(item),
     })
+  },
+  pushActivity(endpoint: string, token: string, event: Omit<HubActivityEvent, 'cursor'>) {
+    return request<{ ok: boolean; event: HubActivityEvent; duplicate: boolean }>(
+      endpoint,
+      token,
+      '/api/v1/activity',
+      { method: 'POST', body: JSON.stringify(event) },
+    )
+  },
+  pullActivity(endpoint: string, token: string, after?: number) {
+    const cursor = after === undefined ? '' : `?after=${Math.max(0, Math.floor(after))}`
+    return request<{ events: HubActivityEvent[]; nextCursor: number; hasMore: boolean }>(
+      endpoint,
+      token,
+      `/api/v1/activity${cursor}`,
+      { method: 'GET' },
+    )
+  },
+  submitWorkItem(
+    endpoint: string,
+    token: string,
+    submission: { idempotencyKey: string; kind: AgentWorkSubmission['kind']; title: string; body: string },
+  ) {
+    return request<{ ok: boolean; submission: AgentWorkSubmission; event: HubActivityEvent; duplicate: boolean }>(
+      endpoint,
+      token,
+      '/api/v1/work-items',
+      { method: 'POST', body: JSON.stringify(submission) },
+    )
   },
 }
 

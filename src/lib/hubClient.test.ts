@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildMuseBrief, hubClient, isMixedContentBlocked } from '@/lib/hubClient'
-import type { ApprovalItem, MemoryEntry } from '@/types/domain'
+import type { ApprovalItem, HubActivityEvent, MemoryEntry } from '@/types/domain'
 
 const entry = (overrides: Partial<MemoryEntry>): MemoryEntry => ({
   id: 'm1',
@@ -119,6 +119,39 @@ describe('hubClient request handling', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('ECONNREFUSED'))))
     const res = await hubClient.health('http://127.0.0.1:8790', 'tok')
     expect(res).toMatchObject({ ok: false, kind: 'unreachable' })
+  })
+
+  it('posts dashboard activity, polls after a cursor, and submits agent work with an idempotency key', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, events: [], nextCursor: 4 }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const activity: Omit<HubActivityEvent, 'cursor'> = {
+      id: 'event-1',
+      actor: 'Dashboard',
+      type: 'task.completed' as const,
+      summary: 'Task completed: Test',
+      entityType: 'task',
+      entityId: 'task-1',
+      payload: { title: 'Test' },
+      createdAt: '2026-12-22T00:00:00.000Z',
+    }
+
+    await hubClient.pushActivity('http://127.0.0.1:8790', 'tok', activity)
+    await hubClient.pullActivity('http://127.0.0.1:8790', 'tok', 3)
+    await hubClient.submitWorkItem('http://127.0.0.1:8790', 'tok', {
+      idempotencyKey: 'submission-1',
+      kind: 'task',
+      title: 'Review connector',
+      body: 'Check the sync logic.',
+    })
+
+    const [postUrl, postInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(postUrl).toBe('http://127.0.0.1:8790/api/v1/activity')
+    expect(JSON.parse(String(postInit.body))).toMatchObject({ id: 'event-1', type: 'task.completed' })
+    const [pollUrl] = fetchMock.mock.calls[1] as unknown as [string]
+    expect(pollUrl).toBe('http://127.0.0.1:8790/api/v1/activity?after=3')
+    const [submitUrl, submitInit] = fetchMock.mock.calls[2] as unknown as [string, RequestInit]
+    expect(submitUrl).toBe('http://127.0.0.1:8790/api/v1/work-items')
+    expect(JSON.parse(String(submitInit.body)).idempotencyKey).toBe('submission-1')
   })
 
   it('posts approvals and polls messages for the right agent', async () => {

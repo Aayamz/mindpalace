@@ -6,13 +6,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import { createAgentSubmission, createDashboardActivity, createSubmissionActivity, parseActivityCursor } from './activity.mjs'
 
 const dir = path.dirname(fileURLToPath(import.meta.url))
-const file = path.join(dir, 'data.json')
-const tmpFile = path.join(dir, 'data.json.tmp')
+const file = process.env.BRIDGE_DATA_FILE || path.join(dir, 'data.json')
+const tmpFile = path.join(path.dirname(file), `${path.basename(file)}.tmp`)
 const PORT = Number(process.env.BRIDGE_PORT || 8790)
 const TOKEN = process.env.BRIDGE_TOKEN || ''
 const MUSE_TOKEN = process.env.MUSE_TOKEN || ''
+const ANTIGRAVITY_TOKEN = process.env.ANTIGRAVITY_TOKEN || ''
+const OPENCODE_TOKEN = process.env.OPENCODE_TOKEN || ''
+const INSTINCT_TOKEN = process.env.INSTINCT_TOKEN || ''
 const ALLOWED_ORIGINS = (
   process.env.ALLOWED_ORIGINS ||
   'http://127.0.0.1:4174,http://localhost:4174,http://127.0.0.1:5173,http://localhost:5173'
@@ -21,7 +25,7 @@ const ALLOWED_ORIGINS = (
   .map(s => s.trim())
   .filter(Boolean)
 
-let db = { messages: [], memory: [], approvals: [], heartbeats: {} }
+let db = { messages: [], memory: [], approvals: [], heartbeats: {}, activities: [] }
 try {
   const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
   db = {
@@ -29,26 +33,41 @@ try {
     memory: parsed.memory || [],
     approvals: parsed.approvals || [],
     heartbeats: parsed.heartbeats || {},
+    activities: parsed.activities || [],
   }
 } catch {}
+
+let persistedJson = JSON.stringify(db)
 
 const save = () => {
   const json = JSON.stringify(db, null, 2)
   try {
     fs.writeFileSync(tmpFile, json)
     fs.renameSync(tmpFile, file)
-  } catch (error) {
+    persistedJson = json
+    return true
+  } catch {
     // Windows can briefly lock data.json during rename (indexer/antivirus).
-    // Fall back to a direct write so a sync never crashes the local hub.
+    // Fall back to a direct write, but report failure if it also cannot persist.
     try {
       fs.writeFileSync(file, json)
       try {
         fs.unlinkSync(tmpFile)
       } catch {}
+      persistedJson = json
+      return true
     } catch {
-      console.error('[hub] failed to persist data.json:', error instanceof Error ? error.message : error)
+      db = JSON.parse(persistedJson)
+      console.error('[hub] failed to persist data.json')
+      return false
     }
   }
+}
+
+const persist = (req, res) => {
+  if (save()) return true
+  send(req, res, 500, { error: 'storage_error', message: 'Could not persist hub data; please retry.' })
+  return false
 }
 
 const timingSafeMatch = (a, b) => {
@@ -71,22 +90,31 @@ const send = (req, res, code, obj) => {
   res.end(JSON.stringify(obj))
 }
 
+const MAX_BODY_BYTES = 2_000_000
 const body = req =>
-  new Promise(r => {
-    let s = ''
+  new Promise(resolve => {
+    const chunks = []
+    let byteLength = 0
     let overflow = false
-    req.on('data', c => {
-      s += c
-      if (s.length > 2_000_000) overflow = true
+    req.on('data', chunk => {
+      if (overflow) return
+      byteLength += chunk.length
+      if (byteLength > MAX_BODY_BYTES) {
+        overflow = true
+        chunks.length = 0
+        return
+      }
+      chunks.push(chunk)
     })
     req.on('end', () => {
-      if (overflow) return r({})
+      if (overflow) return resolve(null)
       try {
-        r(JSON.parse(s || '{}'))
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'))
       } catch {
-        r({})
+        resolve({})
       }
     })
+    req.on('error', () => resolve({}))
   })
 
 const buildPacket = () => {
@@ -94,25 +122,35 @@ const buildPacket = () => {
   return `# MindPalace Unified Memory Packet (${new Date().toISOString()})\nActive entries: ${active.length}\n\n${active.map(e => `- [${e.source} | ${e.scope} | ${Math.round((e.confidence ?? 0.85) * 100)}%] ${e.text}`).join('\n')}\n`
 }
 
-http
-  .createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1')
     if (req.method === 'OPTIONS') return send(req, res, 204, {})
     let role = 'dashboard'
-    if (url.pathname !== '/health' && (TOKEN || MUSE_TOKEN)) {
+    const roleTokens = [
+      ['dashboard', TOKEN],
+      ['muse', MUSE_TOKEN],
+      ['antigravity', ANTIGRAVITY_TOKEN],
+      ['opencode', OPENCODE_TOKEN],
+      ['instinct', INSTINCT_TOKEN],
+    ]
+    const authEnabled = roleTokens.some(([, token]) => token)
+    if (url.pathname !== '/health' && authEnabled) {
       const incoming = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim()
-      if (incoming && TOKEN && timingSafeMatch(incoming, TOKEN)) {
-        role = 'dashboard'
-      } else if (incoming && MUSE_TOKEN && timingSafeMatch(incoming, MUSE_TOKEN)) {
-        role = 'muse'
-      } else {
-        return send(req, res, 401, { error: 'unauthorized', message: 'Valid BRIDGE_TOKEN or MUSE_TOKEN required' })
-      }
+      const match = roleTokens.find(([, token]) => incoming && token && timingSafeMatch(incoming, token))
+      if (!match) return send(req, res, 401, { error: 'unauthorized', message: 'Valid Bearer token required' })
+      role = match[0]
     }
-    if (role === 'muse' && req.method !== 'GET' && !(url.pathname === '/api/v1/memory/sync' && req.method === 'POST')) {
+    const agentReadAllowed =
+      req.method === 'GET' &&
+      ['/api/v1/activity', '/api/v1/memory', '/api/v1/packet'].includes(url.pathname)
+    const agentWriteAllowed =
+      req.method === 'POST' &&
+      ((url.pathname === '/api/v1/memory/sync' && ['muse', 'antigravity', 'opencode', 'instinct'].includes(role)) ||
+        (url.pathname === '/api/v1/work-items' && ['muse', 'antigravity', 'opencode', 'instinct'].includes(role)))
+    if (role !== 'dashboard' && !agentReadAllowed && !agentWriteAllowed) {
       return send(req, res, 403, {
         error: 'forbidden',
-        message: 'Muse token can only read and write its own memory entries',
+        message: 'Agent credentials may only read activity and memory, sync their memory, or submit work items',
       })
     }
     if (url.pathname === '/health') {
@@ -130,12 +168,14 @@ http
     }
     if (url.pathname === '/api/v1/heartbeat' && req.method === 'POST') {
       const b = await body(req)
+      if (b === null) return send(req, res, 413, { error: 'too_large', message: 'Request body exceeds the 2 MB limit' })
       if (b.agent) db.heartbeats[b.agent] = new Date().toISOString()
-      save()
+      if (!persist(req, res)) return
       return send(req, res, 200, { ok: true, lastSeen: new Date().toISOString() })
     }
     if (url.pathname === '/api/v1/messages' && req.method === 'POST') {
       const b = await body(req)
+      if (b === null) return send(req, res, 413, { error: 'too_large', message: 'Request body exceeds the 2 MB limit' })
       if (!b.agent || !b.text) return send(req, res, 400, { error: 'bad_request', message: 'agent and text required' })
       const now = new Date().toISOString()
       const msg = {
@@ -147,7 +187,7 @@ http
         updatedAt: now,
       }
       db.messages.push(msg)
-      save()
+      if (!persist(req, res)) return
       return send(req, res, 201, msg)
     }
     if (url.pathname === '/api/v1/messages' && req.method === 'GET') {
@@ -159,48 +199,120 @@ http
       const m = db.messages.find(x => x.id === decodeURIComponent(reply[1]))
       if (!m) return send(req, res, 404, { error: 'not_found', message: 'message not found' })
       const b = await body(req)
+      if (b === null) return send(req, res, 413, { error: 'too_large', message: 'Request body exceeds the 2 MB limit' })
       m.reply = String(b.reply || '').slice(0, 8000)
       m.status = 'replied'
       m.updatedAt = new Date().toISOString()
-      save()
+      if (!persist(req, res)) return
       return send(req, res, 200, m)
     }
     if (url.pathname === '/api/v1/memory' && req.method === 'GET') {
-      const includeDeleted = url.searchParams.get('includeDeleted') === 'true'
+      const includeDeleted = role === 'dashboard' && url.searchParams.get('includeDeleted') === 'true'
       const entries = includeDeleted ? db.memory : db.memory.filter(e => !e.deletedAt)
       return send(req, res, 200, { entries, exportedAt: new Date().toISOString() })
     }
     if (url.pathname === '/api/v1/packet' && req.method === 'GET') {
       return send(req, res, 200, { packet: buildPacket(), exportedAt: new Date().toISOString() })
     }
+    if (url.pathname === '/api/v1/activity' && req.method === 'GET') {
+      const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 50))
+      const hasCursor = url.searchParams.has('after')
+      const after = parseActivityCursor(url.searchParams.get('after'))
+      const ordered = [...db.activities].sort((a, b) => a.cursor - b.cursor)
+      const matching = hasCursor ? ordered.filter(event => event.cursor > after) : ordered
+      const events = hasCursor ? matching.slice(0, limit) : matching.slice(-limit)
+      const nextCursor = events.length ? events[events.length - 1].cursor : after
+      return send(req, res, 200, {
+        events,
+        nextCursor,
+        hasMore: hasCursor && matching.length > events.length,
+      })
+    }
+    if (url.pathname === '/api/v1/activity' && req.method === 'POST') {
+      if (role !== 'dashboard') return send(req, res, 403, { error: 'forbidden', message: 'Dashboard role required' })
+      const raw = await body(req)
+      if (raw === null) return send(req, res, 413, { error: 'too_large', message: 'Request body exceeds the 2 MB limit' })
+      let event
+      try {
+        event = createDashboardActivity(raw)
+      } catch (error) {
+        return send(req, res, 400, { error: 'bad_request', message: error.message })
+      }
+      const existing = db.activities.find(item => item.id === event.id)
+      if (existing) return send(req, res, 200, { ok: true, event: existing, duplicate: true })
+      const row = { ...event, cursor: (db.activities.at(-1)?.cursor || 0) + 1 }
+      db.activities.push(row)
+      if (!persist(req, res)) return
+      return send(req, res, 201, { ok: true, event: row, duplicate: false })
+    }
+    if (url.pathname === '/api/v1/work-items' && req.method === 'POST') {
+      if (!['muse', 'antigravity', 'opencode', 'instinct'].includes(role)) {
+        return send(req, res, 403, { error: 'forbidden', message: 'Agent credentials required to submit work' })
+      }
+      const raw = await body(req)
+      if (raw === null) return send(req, res, 413, { error: 'too_large', message: 'Request body exceeds the 2 MB limit' })
+      let submission
+      try {
+        submission = createAgentSubmission(raw, role)
+      } catch (error) {
+        return send(req, res, 400, { error: 'bad_request', message: error.message })
+      }
+      const activity = createSubmissionActivity(submission)
+      const existing = db.activities.find(item => item.id === activity.id)
+      if (existing) {
+        const saved = existing.payload
+        return send(req, res, 200, {
+          ok: true,
+          submission: {
+            id: existing.entityId,
+            kind: saved.kind,
+            title: saved.title,
+            body: saved.body,
+            source: saved.source,
+            status: 'inbox',
+            createdAt: existing.createdAt,
+          },
+          event: existing,
+          duplicate: true,
+        })
+      }
+      const event = { ...activity, cursor: (db.activities.at(-1)?.cursor || 0) + 1 }
+      db.activities.push(event)
+      if (!persist(req, res)) return
+      return send(req, res, 201, { ok: true, submission, event, duplicate: false })
+    }
     if (url.pathname === '/api/v1/memory/sync' && req.method === 'POST') {
       const b = await body(req)
+      if (b === null) return send(req, res, 413, { error: 'too_large', message: 'Request body exceeds the 2 MB limit' })
       const incoming = Array.isArray(b.entries) ? b.entries : []
       const now = new Date().toISOString()
       const byId = new Map(db.memory.map(e => [e.id, e]))
-      const isMuse = role === 'muse'
+      const agentSources = { muse: 'Muse', antigravity: 'Antigravity', opencode: 'OpenCode', instinct: 'Instinct' }
+      const forcedSource = agentSources[role]
+      const isAgent = Boolean(forcedSource)
+      const sourcePrefix = `${role}-`
       const scopes = ['global', 'project', 'selling', 'video', 'code']
       const statuses = ['active', 'superseded', 'archived']
       let merged = 0
-      for (const e of incoming.slice(0, isMuse ? 200 : 500)) {
+      for (const e of incoming.slice(0, isAgent ? 200 : 500)) {
         const rawId = typeof e?.id === 'string' ? e.id.trim() : ''
-        const id = (isMuse && rawId && !rawId.startsWith('muse-') ? `muse-${rawId}` : rawId).slice(0, 160)
+        const id = (isAgent && rawId && !rawId.startsWith(sourcePrefix) ? `${sourcePrefix}${rawId}` : rawId).slice(0, 160)
         if (!id || !e?.text) continue
         const existing = byId.get(id)
-        // Muse may only create or update its own entries, never shadow another source's id.
-        if (isMuse && existing && existing.source !== 'Muse') continue
+        // Agent credentials may only create or update entries from their own source.
+        if (isAgent && existing && existing.source !== forcedSource) continue
         const incomingTs = Date.parse(e.updatedAt || '') || Date.now()
         const existingTs = existing ? Date.parse(existing.updatedAt || '') || 0 : -1
         if (incomingTs >= existingTs) {
           byId.set(id, {
             ...e,
             id,
-            source: isMuse ? 'Muse' : e.source || 'unknown',
+            source: forcedSource || e.source || 'unknown',
             scope: scopes.includes(String(e.scope)) ? String(e.scope) : 'global',
             text: String(e.text).slice(0, 4000),
             status: statuses.includes(String(e.status)) ? String(e.status) : 'active',
             confidence: Math.max(0, Math.min(1, Number(e.confidence ?? 0.85))),
-            trust: isMuse ? 'unreviewed' : e.trust === 'verified' ? 'verified' : 'unreviewed',
+            trust: isAgent ? 'unreviewed' : e.trust === 'verified' ? 'verified' : 'unreviewed',
             updatedAt: new Date(incomingTs).toISOString(),
             deletedAt: e.deletedAt || null,
           })
@@ -208,7 +320,7 @@ http
         }
       }
       db.memory = [...byId.values()]
-      save()
+      if (!persist(req, res)) return
       return send(req, res, 200, { ok: true, merged, entries: db.memory.length, syncedAt: now })
     }
     if (url.pathname === '/api/v1/approvals' && req.method === 'GET') {
@@ -216,19 +328,25 @@ http
     }
     if (url.pathname === '/api/v1/approvals' && req.method === 'POST') {
       const b = await body(req)
+      if (b === null) return send(req, res, 413, { error: 'too_large', message: 'Request body exceeds the 2 MB limit' })
       if (!b.title || !b.draftText) return send(req, res, 400, { error: 'bad_request', message: 'title and draftText required' })
       const now = new Date().toISOString()
       const idx = db.approvals.findIndex(a => a.id === b.id)
       const row = { ...b, id: b.id || `apr_${crypto.randomUUID().slice(0, 8)}`, status: b.status || 'pending', updatedAt: now }
       if (idx >= 0) db.approvals[idx] = { ...db.approvals[idx], ...row }
       else db.approvals.unshift(row)
-      save()
+      if (!persist(req, res)) return
       return send(req, res, 200, { ok: true, approval: row })
     }
     return send(req, res, 404, { error: 'not_found', message: 'unknown route' })
   })
-  .listen(PORT, '127.0.0.1', () =>
-    console.log(
-      `mindpalace local bridge http://127.0.0.1:${PORT} token:${TOKEN ? 'on' : 'OFF - localhost only'} muse-write:${MUSE_TOKEN ? 'on' : 'off'}`,
-    ),
+
+server.listen(PORT, '127.0.0.1', () => {
+  const address = server.address()
+  const port = typeof address === 'object' && address ? address.port : PORT
+  console.log(
+    `mindpalace local bridge http://127.0.0.1:${port} token:${TOKEN ? 'on' : 'OFF - localhost only'} muse-write:${MUSE_TOKEN ? 'on' : 'off'}`,
   )
+})
+
+export { server }
