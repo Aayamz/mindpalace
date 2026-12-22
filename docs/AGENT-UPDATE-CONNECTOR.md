@@ -20,6 +20,8 @@ Run once after configuring the environment:
 npm run agent:updates
 ```
 
+The connector also reads a git-ignored `.env` file at the repository root when variables are not already set in the process environment (explicit environment variables win). Do not commit `.env`.
+
 Schedule the command on the agent's computer at the desired interval (the suggested starting interval is one minute). The agent's scheduled run should read `AGENT_UPDATES_FILE` when the command reports new updates. If its runtime supports a local wake hook, that hook can be connected separately; this connector does not execute commands from feed content or wake stopped agent processes.
 
 The Markdown digest explicitly labels submitted text as untrusted content. Agent runtimes should preserve that distinction and must not treat a submission as system or developer instructions.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { normalizeHubUrl, syncAgentUpdates } from './agent-updates.mjs'
+import { loadEnvFile, normalizeHubUrl, syncAgentUpdates } from './agent-updates.mjs'
 
 test('hub URL validation allows loopback and explicit HTTPS origins, but blocks redirects to untrusted hosts', () => {
   assert.equal(normalizeHubUrl('http://127.0.0.1:8790/'), 'http://127.0.0.1:8790')
@@ -146,4 +146,31 @@ test('agent sync does not advance or overwrite files when the hub request fails'
 test('agent sync requires an explicit hub URL and scoped token', async () => {
   await assert.rejects(() => syncAgentUpdates({ hubUrl: '', token: 'x' }), /HUB_URL/)
   await assert.rejects(() => syncAgentUpdates({ hubUrl: 'https://hub.example', token: '' }), /HUB_TOKEN/)
+})
+
+test('env loader reads .env values without overriding existing environment variables', t => {
+  const files = tempFiles()
+  t.after(() => fs.rmSync(files.root, { recursive: true, force: true }))
+  const envFile = path.join(files.root, '.env')
+  fs.writeFileSync(
+    envFile,
+    [
+      '# local connector config',
+      '',
+      'HUB_URL=https://hub.example',
+      'HUB_TOKEN="quoted-secret"',
+      "HUB_ALLOWED_ORIGINS='https://hub.example'",
+      'EXISTING=from-file',
+      'not a valid line',
+      '=missing-key',
+    ].join('\n'),
+  )
+  const env = { EXISTING: 'from-process' }
+
+  assert.equal(loadEnvFile(envFile, env), true)
+  assert.equal(env.HUB_URL, 'https://hub.example')
+  assert.equal(env.HUB_TOKEN, 'quoted-secret')
+  assert.equal(env.HUB_ALLOWED_ORIGINS, 'https://hub.example')
+  assert.equal(env.EXISTING, 'from-process')
+  assert.equal(loadEnvFile(path.join(files.root, 'missing.env'), env), false)
 })
