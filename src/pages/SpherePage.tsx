@@ -1,13 +1,25 @@
 import { useMemo, useState } from 'react'
 import { ExternalLink, Network } from 'lucide-react'
 import NeuronSphere, { type SphereNode, type SphereShape } from '@/components/NeuronSphere'
+import { MeaningSections, TechnicalDetails } from '@/components/shared/Meaning'
 import { PageHeader, SectionHeader } from '@/components/shared/Page'
 import { Button } from '@/components/ui/button'
 import { useApp } from '@/context/app-context'
+import { explainNode } from '@/lib/explain'
 import { buildMindGraph } from '@/lib/graph'
 import { cn } from '@/lib/utils'
 
-const BRANCHES = ['all', 'memory', 'prospects', 'tasks', 'agents', 'video', 'schedule', 'goals', 'money']
+const BRANCHES: Array<{ key: string; label: string }> = [
+  { key: 'all', label: 'Everything' },
+  { key: 'memory', label: 'Memories' },
+  { key: 'prospects', label: 'Prospects' },
+  { key: 'tasks', label: 'Work' },
+  { key: 'agents', label: 'Agents' },
+  { key: 'video', label: 'Content' },
+  { key: 'schedule', label: 'Schedule' },
+  { key: 'goals', label: 'Goals' },
+  { key: 'money', label: 'Money' },
+]
 
 export function SpherePage() {
   const { state, presence, openDrawer } = useApp()
@@ -30,6 +42,11 @@ export function SpherePage() {
 
   const branchSiblings = filtered.nodes.filter(n => n.branch === selectedNode?.branch)
 
+  const explanation = useMemo(
+    () => (selectedNode ? explainNode(selectedNode, state, presence) : null),
+    [selectedNode, state, presence],
+  )
+
   const openLinkedDrawer = (node: SphereNode) => {
     if (!node.metaKind) return
     if (node.metaKind === 'memory' && node.metaId) openDrawer({ kind: 'memory', mode: 'detail', id: node.metaId })
@@ -45,7 +62,7 @@ export function SpherePage() {
     <div className="space-y-4">
       <PageHeader
         title="Mind Sphere 2.0"
-        description="Clustered neural graph with semantic cross-links, smooth shape morphing, and click-to-inspect drawers."
+        description="A map of everything MindPalace knows. Click any dot to see what it is, why it is here, and why it matters."
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
             {(['clusters', 'sphere', 'helix', 'orbit'] as SphereShape[]).map(s => (
@@ -71,17 +88,17 @@ export function SpherePage() {
       <div className="flex flex-wrap gap-1.5">
         {BRANCHES.map(b => (
           <button
-            key={b}
+            key={b.key}
             type="button"
-            onClick={() => setBranchFilter(b)}
+            onClick={() => setBranchFilter(b.key)}
             className={cn(
               'rounded-full border px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-wider transition-colors',
-              branchFilter === b
+              branchFilter === b.key
                 ? 'border-primary/40 bg-primary-soft text-primary'
                 : 'border-line bg-surface text-muted hover:text-ink',
             )}
           >
-            {b}
+            {b.label}
           </button>
         ))}
       </div>
@@ -110,36 +127,35 @@ export function SpherePage() {
         </div>
 
         {/* Docked Inspector */}
-        <aside className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface">
+        <aside className="flex max-h-[560px] flex-col overflow-hidden rounded-xl border border-line bg-surface">
           <SectionHeader
-            title="Node Inspector"
-            note={selectedNode ? `${selectedNode.branch} branch` : 'Select a node'}
+            title="Selected"
+            note={explanation?.eyebrow || 'Click any dot on the map'}
             action={<Network className="size-4 text-primary" />}
           />
-          {selectedNode && (
-            <div className="flex flex-1 flex-col justify-between gap-4 border-t border-line p-4">
+          {selectedNode && explanation && (
+            <div className="subtle-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto border-t border-line p-4">
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-[16px] font-semibold leading-snug text-ink">{selectedNode.label}</h3>
+                  <h3 className="text-[16px] font-semibold leading-snug text-ink">{explanation.title}</h3>
                   {selectedNode.alert && (
-                    <span className="rounded-full border border-danger/30 bg-danger-soft px-2 py-0.5 font-mono text-[10px] uppercase text-danger">
-                      alert
+                    <span className="shrink-0 rounded-full border border-danger/30 bg-danger-soft px-2 py-0.5 font-mono text-[10px] uppercase text-danger">
+                      needs attention
                     </span>
                   )}
                 </div>
-                <p className="rounded-xl border border-line bg-surface-2/60 p-3 text-[12.5px] leading-relaxed text-muted">
-                  {selectedNode.detail}
-                </p>
+                <MeaningSections explanation={explanation} compact />
+                <TechnicalDetails details={explanation.details} />
                 {selectedNode.metaKind && selectedNode.metaKind !== 'agent' && selectedNode.metaKind !== 'content' && (
                   <Button size="sm" className="w-full" onClick={() => openLinkedDrawer(selectedNode)}>
-                    <ExternalLink className="size-3.5" /> Open in Drawer
+                    <ExternalLink className="size-3.5" /> Open full record
                   </Button>
                 )}
               </div>
 
-              <div className="space-y-2 border-t border-line pt-3">
+              <div className="mt-auto space-y-2 border-t border-line pt-3">
                 <p className="font-mono text-[10px] uppercase tracking-wider text-muted">
-                  Branch nodes ({branchSiblings.length})
+                  More in this cluster ({branchSiblings.length})
                 </p>
                 <div className="subtle-scrollbar flex max-h-[220px] flex-wrap gap-1.5 overflow-y-auto pr-1">
                   {branchSiblings.map(n => (

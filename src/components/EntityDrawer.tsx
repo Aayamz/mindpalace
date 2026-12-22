@@ -11,17 +11,17 @@ import {
   XCircle,
 } from 'lucide-react'
 import { ResponsiveDrawer } from '@/components/ui/drawer'
+import { MeaningSections, TechnicalDetails } from '@/components/shared/Meaning'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import {
   ApprovalStatusBadge,
-  MemoryStatusBadge,
   PriorityBadge,
-  ScopeBadge,
 } from '@/components/shared/Status'
 import { useApp } from '@/context/app-context'
+import { explainMemory } from '@/lib/explain'
 import { isMixedContentBlocked } from '@/lib/hubClient'
 import { copyText, formatRelativeTime, inr } from '@/lib/utils'
 import type {
@@ -130,6 +130,7 @@ export function EntityDrawer() {
 
   // Detail Records
   const memItem = drawer.kind === 'memory' && drawer.id ? state.memoryEntries.find(x => x.id === drawer.id) : undefined
+  const memExplanation = memItem ? explainMemory(memItem) : null
   const aprItem = drawer.kind === 'approval' && drawer.id ? state.approvals.find(x => x.id === drawer.id) : undefined
   const taskItem = drawer.kind === 'task' && drawer.id ? state.tasks.find(x => x.id === drawer.id) : undefined
   const proItem = drawer.kind === 'prospect' && drawer.id ? state.prospects.find(x => x.id === drawer.id) : undefined
@@ -137,7 +138,11 @@ export function EntityDrawer() {
   const getTitle = () => {
     switch (drawer.kind) {
       case 'memory':
-        return drawer.mode === 'new' ? 'New memory entry' : drawer.mode === 'edit' ? 'Edit memory' : 'Memory entry'
+        return drawer.mode === 'new'
+          ? 'New memory entry'
+          : drawer.mode === 'edit'
+            ? 'Edit memory'
+            : memExplanation?.title || 'Memory entry'
       case 'approval':
         return drawer.mode === 'new'
           ? 'New approval draft'
@@ -167,7 +172,7 @@ export function EntityDrawer() {
     if (drawer.kind === 'approval') return 'Nothing leaves under Aayam’s name without exact-word approval.'
     if (drawer.kind === 'hub')
       return 'Connect to your Cloudflare Worker + D1 Hub or local bridge (http://127.0.0.1:8790).'
-    if (drawer.kind === 'memory') return 'Conflict-safe LWW memory shared across Muse, Antigravity, and opencode.'
+    if (drawer.kind === 'memory') return 'What this memory is, where it came from, and why it matters.'
     return undefined
   }
 
@@ -387,18 +392,22 @@ export function EntityDrawer() {
     >
       <div className="space-y-4 p-5">
         {/* MEMORY DETAIL */}
-        {drawer.kind === 'memory' && drawer.mode === 'detail' && memItem && (
+        {drawer.kind === 'memory' && drawer.mode === 'detail' && memItem && memExplanation && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <ScopeBadge scope={memItem.scope} />
-              <MemoryStatusBadge status={memItem.status} />
-              <span className="rounded-full border border-line bg-surface-2 px-2 py-0.5 font-mono text-[10px] text-muted">
-                {memItem.source} · {Math.round(memItem.confidence * 100)}% · {memItem.trust}
-              </span>
+            <div className="space-y-1">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-primary">{memExplanation.eyebrow}</p>
+              <h3 className="text-[15px] font-semibold leading-snug text-ink">{memExplanation.title}</h3>
             </div>
-            <div className="rounded-xl border border-line bg-surface-2/60 p-4 text-[13.5px] leading-relaxed text-ink">
-              {memItem.text}
-            </div>
+            <MeaningSections explanation={memExplanation} />
+            <TechnicalDetails details={memExplanation.details} />
+            {memItem.text.trim() && memItem.text.replace(/\s+/g, ' ').trim() !== memExplanation.what && (
+              <details className="rounded-xl border border-line bg-surface-2/35 px-3 py-2">
+                <summary className="cursor-pointer select-none font-mono text-[10px] uppercase tracking-wider text-muted hover:text-ink">
+                  Original note
+                </summary>
+                <p className="mt-2 whitespace-pre-wrap break-words text-[12.5px] leading-relaxed text-ink [overflow-wrap:anywhere]">{memItem.text}</p>
+              </details>
+            )}
             <div className="flex flex-wrap gap-2">
               {memItem.scope !== 'global' && (
                 <Button

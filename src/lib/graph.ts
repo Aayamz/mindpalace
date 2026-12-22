@@ -1,4 +1,5 @@
 import type { SphereEdge, SphereNode } from '@/components/NeuronSphere'
+import { memoryDisplayTitle } from '@/lib/explain'
 import { inr } from '@/lib/utils'
 import type { AgentId, MindPalaceState, PresenceState } from '@/types/domain'
 
@@ -120,7 +121,7 @@ export function buildMindGraph(
     const nid = `mem-${m.id}`
     nodes.push({
       id: nid,
-      label: `${m.source}: ${short(m.text, 3)}`,
+      label: `${m.source}: ${memoryDisplayTitle(m)}`,
       branch: 'memory',
       weight: 0.75 + m.confidence * 0.65,
       metaKind: 'memory',
