@@ -17,7 +17,7 @@ import {
 import { useApp } from '@/context/app-context'
 import { AGENT_ORDER, agentLabel } from '@/lib/agents'
 import { cn } from '@/lib/utils'
-import { HubStatusBadge, PresenceBadge } from '@/components/shared/Status'
+import { HubStatusBadge, PresenceBadge, StatusDot } from '@/components/shared/Status'
 import type { ViewKey } from '@/types/domain'
 
 const NAV_ITEMS: Array<{ view: ViewKey; label: string; icon: typeof LayoutDashboard }> = [
@@ -140,10 +140,59 @@ function SidebarAgents() {
   )
 }
 
+function SidebarFooter({ onOpenHub }: { onOpenHub?: () => void }) {
+  const { hubStatus, hubUrl, openDrawer } = useApp()
+  const hubLabel = !hubUrl.trim() ? 'Hub not set' : /^https:/i.test(hubUrl) || hubUrl.includes('workers.dev') ? 'Cloud Hub' : 'Local Bridge'
+  return (
+    <div className="mt-auto shrink-0 space-y-2.5 border-t border-line bg-sidebar p-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+      <div className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-[11px] text-muted">
+        <ShieldCheck className="size-3.5 shrink-0 text-primary" />
+        <span className="leading-snug">Exact-word approval gate is active</span>
+      </div>
+      <button
+        type="button"
+        title={hubStatus.msg}
+        aria-label={`Hub settings — ${hubStatus.msg}`}
+        onClick={() => {
+          onOpenHub?.()
+          openDrawer({ kind: 'hub', mode: 'edit' })
+        }}
+        className="flex min-h-11 w-full touch-manipulation items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-[11.5px] text-muted transition-colors hover:border-line-strong hover:text-ink lg:min-h-0"
+      >
+        <span className="flex min-w-0 items-center gap-2 truncate">
+          <Settings2 className="size-3.5 shrink-0" />
+          <span className="truncate">{hubLabel}</span>
+        </span>
+        <HubStatusBadge kind={hubStatus.kind} />
+      </button>
+    </div>
+  )
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
-  const { setCmdOpen, openDrawer, presence, hubStatus, syncMemory, syncStatus, hubUrl } = useApp()
+  const { setCmdOpen, openDrawer, presence, hubStatus, syncMemory, syncStatus } = useApp()
   const [mobileOpen, setMobileOpen] = useState(false)
   const onlineCount = AGENT_ORDER.filter(id => presence[id] === 'online').length
+  const hubTone: 'positive' | 'gold' | 'muted' | 'danger' =
+    hubStatus.kind === 'online'
+      ? 'positive'
+      : hubStatus.kind === 'checking'
+        ? 'gold'
+        : hubStatus.kind === 'unconfigured' || hubStatus.kind === 'unknown'
+          ? 'muted'
+          : 'danger'
+  const mobileStatusLabel =
+    hubStatus.kind === 'online'
+      ? `${onlineCount}/4 agents online`
+      : hubStatus.kind === 'checking'
+        ? 'Checking hub…'
+        : hubStatus.kind === 'unconfigured'
+          ? 'Hub not set'
+          : hubStatus.kind === 'unknown'
+            ? 'Hub status'
+            : hubStatus.kind === 'blocked'
+              ? 'Hub blocked'
+              : 'Hub unreachable'
 
   return (
     <div className="flex min-h-dvh bg-bg text-ink">
@@ -155,25 +204,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <SidebarNav />
           <SidebarAgents />
         </div>
-        <div className="space-y-2.5 border-t border-line p-3.5">
-          <div className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-[11px] text-muted">
-            <ShieldCheck className="size-3.5 shrink-0 text-primary" />
-            <span className="leading-snug">Exact-word approval gate is active</span>
-          </div>
-          <button
-            type="button"
-            title={hubStatus.msg}
-            aria-label={`Hub settings — ${hubStatus.msg}`}
-            onClick={() => openDrawer({ kind: 'hub', mode: 'edit' })}
-            className="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-[11.5px] text-muted transition-colors hover:border-line-strong hover:text-ink"
-          >
-            <span className="flex min-w-0 items-center gap-2 truncate">
-              <Settings2 className="size-3.5 shrink-0" />
-              <span className="truncate">{hubUrl.includes('workers.dev') ? 'Cloud Hub' : 'Local Bridge'}</span>
-            </span>
-            <HubStatusBadge kind={hubStatus.kind} />
-          </button>
-        </div>
+        <SidebarFooter />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -198,9 +229,16 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Fragment>
             ))}
           </div>
-          <span className="min-w-0 truncate font-mono text-[10px] uppercase tracking-[0.09em] text-muted lg:hidden">
-            {onlineCount}/4 agents online
-          </span>
+          <button
+            type="button"
+            onClick={() => openDrawer({ kind: 'hub', mode: 'edit' })}
+            title={hubStatus.msg}
+            aria-label={`${mobileStatusLabel}. ${hubStatus.msg}. Open Hub settings.`}
+            className="flex h-10 min-w-0 touch-manipulation items-center gap-1.5 rounded-lg px-1 text-left font-mono text-[10px] uppercase tracking-[0.08em] text-muted transition-colors hover:text-ink lg:hidden"
+          >
+            <StatusDot tone={hubTone} pulse={hubStatus.kind === 'checking'} />
+            <span className="truncate">{mobileStatusLabel}</span>
+          </button>
 
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
@@ -234,16 +272,19 @@ export function AppShell({ children }: { children: ReactNode }) {
       <DrawerPrimitive.Root open={mobileOpen} onOpenChange={setMobileOpen} direction="left">
         <DrawerPrimitive.Portal>
           <DrawerPrimitive.Overlay className="dialog-overlay fixed inset-0 z-[var(--z-backdrop)] bg-black/60 backdrop-blur-[2px]" />
-          <DrawerPrimitive.Content className="fixed inset-y-0 left-0 z-[var(--z-modal)] flex w-[min(280px,85vw)] flex-col overflow-y-auto border-r border-line bg-sidebar p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-popover focus:outline-none">
+          <DrawerPrimitive.Content className="fixed inset-y-0 left-0 z-[var(--z-modal)] flex w-[min(280px,85vw)] flex-col overflow-hidden border-r border-line bg-sidebar shadow-popover focus:outline-none">
             <DrawerPrimitive.Title className="sr-only">Navigation</DrawerPrimitive.Title>
             <DrawerPrimitive.Description className="sr-only">
               Primary navigation and agent shortcuts
             </DrawerPrimitive.Description>
-            <div className="mb-5 border-b border-line pb-4">
+            <div className="shrink-0 border-b border-line px-4 py-4">
               <Brand />
             </div>
-            <SidebarNav onNavigate={() => setMobileOpen(false)} />
-            <SidebarAgents />
+            <div className="subtle-scrollbar min-h-0 flex-1 overflow-y-auto px-3 py-4">
+              <SidebarNav onNavigate={() => setMobileOpen(false)} />
+              <SidebarAgents />
+            </div>
+            <SidebarFooter onOpenHub={() => setMobileOpen(false)} />
           </DrawerPrimitive.Content>
         </DrawerPrimitive.Portal>
       </DrawerPrimitive.Root>

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buildMuseBrief, hubClient, isMixedContentBlocked } from '@/lib/hubClient'
+import { buildMuseBrief, defaultHubUrl, hubClient, isLoopbackHost, isMixedContentBlocked } from '@/lib/hubClient'
 import type { ApprovalItem, HubActivityEvent, MemoryEntry } from '@/types/domain'
 
 const entry = (overrides: Partial<MemoryEntry>): MemoryEntry => ({
@@ -70,6 +70,33 @@ describe('isMixedContentBlocked', () => {
     vi.stubGlobal('location', { protocol: 'https:' })
     expect(isMixedContentBlocked('http://127.0.0.1:8790')).toBe(true)
     expect(isMixedContentBlocked('https://hub.example.workers.dev')).toBe(false)
+  })
+})
+
+describe('defaultHubUrl', () => {
+  it('uses the local bridge on localhost and loopback addresses', () => {
+    expect(defaultHubUrl({ protocol: 'http:', hostname: '127.0.0.1' })).toBe('http://127.0.0.1:8790')
+    expect(defaultHubUrl({ protocol: 'http:', hostname: 'localhost' })).toBe('http://127.0.0.1:8790')
+    expect(defaultHubUrl({ protocol: 'http:', hostname: '[::1]' })).toBe('http://127.0.0.1:8790')
+    expect(isLoopbackHost('::1')).toBe(true)
+    expect(isLoopbackHost('app.localhost')).toBe(true)
+  })
+
+  it('prefers a configured VITE_HUB_URL over the host heuristic', () => {
+    const env = 'https://hub.example.workers.dev/'
+    expect(defaultHubUrl({ protocol: 'https:', hostname: 'mindpalace.vercel.app' }, env)).toBe(
+      'https://hub.example.workers.dev',
+    )
+    expect(defaultHubUrl({ protocol: 'http:', hostname: '127.0.0.1' }, env)).toBe('https://hub.example.workers.dev')
+  })
+
+  it('targets the page host on port 8790 for plain HTTP LAN clients', () => {
+    expect(defaultHubUrl({ protocol: 'http:', hostname: '192.168.1.25' })).toBe('http://192.168.1.25:8790')
+  })
+
+  it('leaves HTTPS deployments unconfigured instead of pointing phones at localhost', () => {
+    expect(defaultHubUrl({ protocol: 'https:', hostname: 'mindpalace.vercel.app' })).toBe('')
+    expect(defaultHubUrl(null)).toBe('http://127.0.0.1:8790')
   })
 })
 

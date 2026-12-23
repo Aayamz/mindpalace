@@ -27,6 +27,18 @@ To feed a deployed Cloudflare Hub from this machine, start with `HUB_URL=https:/
 
 Push to GitHub and deploy to Vercel only after previewing on `localhost` and confirming. Never commit `token.txt`, `tunnel-url.txt`, or `.env`.
 
+## Using on a Phone
+
+The Hub URL and Bearer token live in this browser's `localStorage`, so a phone does not share the desktop's settings. The phone also cannot reach your PC's `127.0.0.1` bridge — point it at the deployed HTTPS Cloudflare Hub instead.
+
+1. Deploy `hub/` (see below) and set the dashboard build variable `VITE_HUB_URL=https://<hub>.workers.dev` in Vercel (URL only — never put a token in a `VITE_` variable).
+2. Allow the dashboard's origin on the Worker so browser CORS succeeds:
+   `cd hub && npx wrangler secret put HUB_ALLOWED_ORIGINS` → paste `https://<your-dashboard>.vercel.app,http://127.0.0.1:4174,http://localhost:4174`.
+   The Worker checks this list on every request; an origin that is missing shows up as "Hub unreachable".
+3. On the phone: **menu → Hub settings** (or tap the status label in the header), paste the HTTPS Hub URL and your `HUB_TOKEN`, then **Save & Test**. The mobile drawer now includes the same Hub settings card as the desktop sidebar.
+
+The local bridge (`bridge/server.mjs`) listens only on `127.0.0.1`, so a phone on the LAN cannot reach it directly. Use the deployed HTTPS Cloudflare Hub on the phone, or expose both servers yourself and add the phone's page origin to the bridge/Worker `ALLOWED_ORIGINS` list.
+
 ## Architecture (v3)
 
 - **UI System (`Techademy-SX` pattern):** Persistent `AppShell` sidebar + mobile `vaul` drawer, 7 dedicated views (`Overview`, `Mind Sphere`, `Unified Memory`, `Pipeline & Approvals`, `Prospects`, `Agent Talk`, `Agent Activity`), right-click `EntityContextMenu`, slide-over `EntityDrawer`, `spotlight-card` KPI strip, and `beam-card` approval-gated cards.

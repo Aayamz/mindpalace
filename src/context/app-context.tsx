@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { AGENT_ORDER, agentLabel } from '@/lib/agents'
-import { hubClient, isMixedContentBlocked } from '@/lib/hubClient'
+import { defaultHubUrl, hubClient, isMixedContentBlocked } from '@/lib/hubClient'
 import {
   approvalActivity,
   getQueuedActivity,
@@ -127,7 +127,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [drawer, setDrawer] = useState<DrawerState>(null)
   const [cmdOpen, setCmdOpen] = useState(false)
   const [activeAgent, setActiveAgent] = useState<AgentId>('antigravity')
-  const [hubUrl, setHubUrl] = useState(() => localStorage.getItem(HUB_URL_KEY) || 'http://127.0.0.1:8790')
+  const [hubUrl, setHubUrl] = useState(() => {
+    const saved = localStorage.getItem(HUB_URL_KEY)
+    if (saved !== null) return saved
+    const here = typeof window !== 'undefined' ? window.location : null
+    return defaultHubUrl(here ? { protocol: here.protocol, hostname: here.hostname } : null, import.meta.env.VITE_HUB_URL)
+  })
   const [hubToken, setHubToken] = useState(() => localStorage.getItem(HUB_TOKEN_KEY) || '')
   const [presence, setPresence] = useState<Record<AgentId, PresenceState>>({
     jarvis: 'copy-packet',

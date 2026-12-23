@@ -8,8 +8,34 @@ import type {
   RouteMessage,
 } from '@/types/domain'
 
+export const LOCAL_HUB_URL = 'http://127.0.0.1:8790'
+
 export const isMixedContentBlocked = (endpoint: string) =>
   typeof location !== 'undefined' && location.protocol === 'https:' && /^http:\/\//i.test(endpoint.trim())
+
+export function isLoopbackHost(hostname: string) {
+  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '')
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.localhost')
+}
+
+/**
+ * Pick the initial Hub URL for this browser. Desktop localhost keeps the local
+ * bridge default; HTTPS deployments and phones should build with VITE_HUB_URL
+ * pointing at the deployed Cloudflare Hub (127.0.0.1 on a phone is the phone).
+ */
+export function defaultHubUrl(
+  loc?: { protocol: string; hostname: string } | null,
+  envUrl?: string,
+): string {
+  const configured = envUrl?.trim().replace(/\/+$/, '')
+  if (configured) return configured
+  if (!loc || isLoopbackHost(loc.hostname)) return LOCAL_HUB_URL
+  if (loc.protocol === 'http:') {
+    const host = loc.hostname.includes(':') && !loc.hostname.startsWith('[') ? `[${loc.hostname}]` : loc.hostname
+    return `http://${host}:8790`
+  }
+  return ''
+}
 
 export interface HubResult<T> {
   ok: boolean
@@ -64,7 +90,7 @@ async function request<T>(
     return {
       ok: false,
       kind: 'unreachable',
-      error: 'Hub unreachable. Confirm the Cloudflare Worker or local bridge is running.',
+      error: 'Hub unreachable. Check the URL, that the Worker/bridge is running, and that this site’s origin is in the Hub’s ALLOWED_ORIGINS.',
     }
   } finally {
     window.clearTimeout(timer)

@@ -20,11 +20,12 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import {
   ApprovalStatusBadge,
+  HubStatusBadge,
   PriorityBadge,
 } from '@/components/shared/Status'
 import { useApp } from '@/context/app-context'
 import { explainMemory } from '@/lib/explain'
-import { isMixedContentBlocked } from '@/lib/hubClient'
+import { isLoopbackHost, isMixedContentBlocked } from '@/lib/hubClient'
 import { isTaskLockedByApproval, linkedApprovalForTask, linkedTasksForApproval } from '@/lib/pipeline'
 import { copyText, formatRelativeTime, inr } from '@/lib/utils'
 import type {
@@ -47,6 +48,7 @@ export function EntityDrawer() {
     closeDrawer,
     hubUrl,
     hubToken,
+    hubStatus,
     setHubConfig,
     checkPresence,
     upsertMemory,
@@ -69,6 +71,7 @@ export function EntityDrawer() {
   } = useApp()
 
   const [form, setForm] = useState<Record<string, string>>({})
+  const onLoopbackHost = typeof location === 'undefined' || isLoopbackHost(location.hostname)
 
   useEffect(() => {
     if (!drawer) return
@@ -778,6 +781,19 @@ export function EntityDrawer() {
         {/* HUB SETTINGS */}
         {drawer.kind === 'hub' && (
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-2/50 px-3.5 py-3">
+              <div className="min-w-0">
+                <p className="text-[12px] font-medium text-ink">Connection status</p>
+                <p className="mt-0.5 break-words text-[11.5px] leading-4 text-muted">{hubStatus.msg}</p>
+              </div>
+              <HubStatusBadge kind={hubStatus.kind} />
+            </div>
+            {!onLoopbackHost && (
+              <div className="rounded-xl border border-primary/25 bg-primary-soft/50 p-3 text-[12px] leading-relaxed text-ink">
+                You’re viewing this on another device. <code className="font-mono">127.0.0.1</code> points to this
+                device, not your PC — paste your deployed HTTPS Cloudflare Hub URL and Bearer token here.
+              </div>
+            )}
             <div className="grid gap-1.5">
               <Label>Cloudflare Hub or Local Bridge URL</Label>
               <Input
