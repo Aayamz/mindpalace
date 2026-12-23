@@ -49,8 +49,20 @@ export function OverviewPage() {
   const pct = Math.min(100, state.money.target ? (state.money.collected / state.money.target) * 100 : 0)
   const nextApproval = pendingApprovals[0]
 
+  const jumpToApprovalsQueue = () => {
+    navigate('pipeline')
+    window.setTimeout(() => {
+      const inbox = document.getElementById('approvals-inbox')
+      if (!inbox) return
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      inbox.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+      inbox.focus({ preventScroll: true })
+    }, 60)
+  }
+
   const { nodes, edges } = useMemo(() => buildMindGraph(state, presence), [state, presence])
   const [selectedId, setSelectedId] = useState('hub-tasks')
+  const onlineAgents = AGENT_ORDER.filter(id => presence[id] === 'online').length
 
   return (
     <div className="space-y-5">
@@ -70,80 +82,111 @@ export function OverviewPage() {
         }
       />
 
-      {/* 4 compact agent cards — click to focus that agent in the Mind Sphere */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {AGENT_ORDER.map(id => {
-          const memories = agentMemoryCount(state.memoryEntries, id)
-          const lastSeen = heartbeats[id]
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => openSphereForAgent(id)}
-              title={`Open ${agentLabel(id)} in the Mind Sphere`}
-              className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-left transition-colors hover:border-primary/40 hover:bg-surface-2/60"
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <AgentIcon id={id} className="text-primary" />
-                  <span className="truncate text-[13px] font-semibold text-ink">{agentLabel(id)}</span>
-                  <PresenceBadge state={presence[id]} />
-                </div>
-                <p className="mt-1 truncate font-mono text-[10.5px] text-muted">
-                  {memories} {memories === 1 ? 'memory' : 'memories'}
-                  {lastSeen ? ` · seen ${formatRelativeTime(lastSeen)}` : ' · no heartbeat yet'}
-                </p>
-              </div>
-              <ArrowRight className="size-4 shrink-0 text-muted/50 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
-            </button>
-          )
-        })}
-      </div>
-
-      {/* 5-tile KPI strip */}
-      <div
+      {/* Command KPI strip: agent status cards + KPI tiles + approvals jump badge */}
+      <section
         ref={spotlightRef}
-        className="grid grid-cols-1 divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-5"
+        aria-label="Command KPI strip"
+        className="overflow-hidden rounded-xl border border-line bg-surface"
       >
-        <KpiCell
-          index={0}
-          label="Collected"
-          prefix="₹"
-          value={state.money.collected}
-          foot={`Target ${inr(state.money.target)} by ${state.money.deadline}`}
-          tone="gold"
-          onClick={() => openDrawer({ kind: 'money', mode: 'edit' })}
-        />
-        <KpiCell
-          index={1}
-          label="Pending Approvals"
-          value={pendingApprovals.length}
-          foot="Exact-word lock enforced"
-          tone={pendingApprovals.length > 0 ? 'danger' : 'positive'}
-          onClick={() => navigate('pipeline')}
-        />
-        <KpiCell
-          index={2}
-          label="Open Tasks"
-          value={openTasks.length}
-          foot={openTasks[0]?.text || 'All clear'}
-          onClick={() => navigate('pipeline')}
-        />
-        <KpiCell
-          index={3}
-          label="Active Memory"
-          value={activeMemory.length}
-          foot={`Last sync ${formatRelativeTime(state.memoryPolicy.lastSync)}`}
-          onClick={() => navigate('memory')}
-        />
-        <KpiCell
-          index={4}
-          label="Sellbird Prospects"
-          value={state.prospects.length}
-          foot={`${pendingApprovals.length} awaiting approval · ${sentApprovals} sent`}
-          onClick={() => navigate('prospects')}
-        />
-      </div>
+        <div className="flex flex-col gap-2 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="section-title">Command KPI strip</h2>
+            <p className="section-note">
+              {onlineAgents} of {AGENT_ORDER.length} agents online · live pipeline load and approval gates.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={jumpToApprovalsQueue}
+            aria-label={`Approvals pending: ${pendingApprovals.length}. Jump to approvals queue.`}
+            className={cn(
+              'inline-flex items-center gap-1.5 self-start rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 sm:self-auto',
+              pendingApprovals.length > 0
+                ? 'border-danger/35 bg-danger-soft text-danger hover:border-danger/60'
+                : 'border-line bg-surface-2 text-muted hover:text-ink',
+            )}
+          >
+            <ShieldCheck className="size-3.5" />
+            Approvals pending
+            <span className="rounded-full bg-surface px-1.5 py-0.5 font-mono text-[10px] tabular">
+              {pendingApprovals.length}
+            </span>
+            <ArrowRight className="size-3.5" />
+          </button>
+        </div>
+
+        {/* Compact agent status cards — click to focus that agent in the Mind Sphere */}
+        <div className="grid grid-cols-1 gap-2.5 border-b border-line p-3 sm:grid-cols-2 xl:grid-cols-4">
+          {AGENT_ORDER.map(id => {
+            const memories = agentMemoryCount(state.memoryEntries, id)
+            const lastSeen = heartbeats[id]
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => openSphereForAgent(id)}
+                title={`Open ${agentLabel(id)} in the Mind Sphere`}
+                className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-2/45 px-3.5 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-surface-2/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <AgentIcon id={id} className="text-primary" />
+                    <span className="truncate text-[13px] font-semibold text-ink">{agentLabel(id)}</span>
+                    <PresenceBadge state={presence[id]} />
+                  </div>
+                  <p className="mt-1 truncate font-mono text-[10.5px] text-muted">
+                    {memories} {memories === 1 ? 'memory' : 'memories'}
+                    {lastSeen ? ` · seen ${formatRelativeTime(lastSeen)}` : ' · no heartbeat yet'}
+                  </p>
+                </div>
+                <ArrowRight className="size-4 shrink-0 text-muted/50 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+              </button>
+            )
+          })}
+        </div>
+
+        {/* KPI tiles */}
+        <div className="grid grid-cols-1 divide-y divide-line sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-5">
+          <KpiCell
+            index={0}
+            label="Collected"
+            prefix="₹"
+            value={state.money.collected}
+            foot={`Target ${inr(state.money.target)} by ${state.money.deadline}`}
+            tone="gold"
+            onClick={() => openDrawer({ kind: 'money', mode: 'edit' })}
+          />
+          <KpiCell
+            index={1}
+            label="Pending Approvals"
+            value={pendingApprovals.length}
+            foot={pendingApprovals.length > 0 ? 'Jump to approval queue' : 'Exact-word lock enforced'}
+            tone={pendingApprovals.length > 0 ? 'danger' : 'positive'}
+            onClick={jumpToApprovalsQueue}
+          />
+          <KpiCell
+            index={2}
+            label="Open Tasks"
+            value={openTasks.length}
+            foot={openTasks[0]?.text || 'All clear'}
+            onClick={() => navigate('pipeline')}
+          />
+          <KpiCell
+            index={3}
+            label="Active Memory"
+            value={activeMemory.length}
+            foot={`Last sync ${formatRelativeTime(state.memoryPolicy.lastSync)}`}
+            onClick={() => navigate('memory')}
+          />
+          <KpiCell
+            index={4}
+            label="Sellbird Prospects"
+            value={state.prospects.length}
+            foot={`${pendingApprovals.length} awaiting approval · ${sentApprovals} sent`}
+            onClick={() => navigate('prospects')}
+          />
+        </div>
+      </section>
 
       {/* Bottleneck / Approval Alert */}
       {pendingApprovals.length > 0 && (
@@ -162,7 +205,7 @@ export function OverviewPage() {
               </p>
             </div>
           </div>
-          <Button size="sm" variant="outline" onClick={() => navigate('pipeline')}>
+          <Button size="sm" variant="outline" onClick={jumpToApprovalsQueue}>
             Open approval queue <ArrowRight className="size-3.5" />
           </Button>
         </div>

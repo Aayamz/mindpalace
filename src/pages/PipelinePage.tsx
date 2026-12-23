@@ -64,7 +64,12 @@ export function PipelinePage() {
       />
 
       {/* Approvals Inbox */}
-      <section className="overflow-hidden rounded-xl border border-line bg-surface">
+      <section
+        id="approvals-inbox"
+        tabIndex={-1}
+        aria-label="Exact-word approval inbox"
+        className="scroll-mt-4 overflow-hidden rounded-xl border border-line bg-surface outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      >
         <SectionHeader
           title="Exact-Word Approval Inbox"
           note="Click any draft to inspect exact wording, edit, or sign off"
