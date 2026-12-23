@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import {
+  Check,
   CheckCircle2,
   GripVertical,
   Lock,
+  MoreHorizontal,
   Plus,
   Send,
   ShieldCheck,
@@ -11,6 +13,13 @@ import { EntityContextMenu } from '@/components/EntityContextMenu'
 import { PageHeader, SectionHeader } from '@/components/shared/Page'
 import { ApprovalStatusBadge, PriorityBadge } from '@/components/shared/Status'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { useApp } from '@/context/app-context'
 import { cn } from '@/lib/utils'
 import type { TaskColumn } from '@/types/domain'
@@ -157,13 +166,52 @@ export function PipelinePage() {
                             <GripVertical className="size-3.5 text-muted/60" />
                             <PriorityBadge priority={task.priority} />
                           </div>
-                          {isLocked ? (
-                            <span className="inline-flex items-center gap-1 font-mono text-[10px] text-danger">
-                              <Lock className="size-3" /> locked
-                            </span>
-                          ) : task.done ? (
-                            <CheckCircle2 className="size-3.5 text-positive" />
-                          ) : null}
+                          <div className="flex items-center gap-1">
+                            {isLocked ? (
+                              <span className="inline-flex items-center gap-1 font-mono text-[10px] text-danger">
+                                <Lock className="size-3" /> locked
+                              </span>
+                            ) : task.done ? (
+                              <CheckCircle2 className="size-3.5 text-positive" />
+                            ) : null}
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label={`Move "${task.text}" to another column`}
+                                  title="Move to…"
+                                  onClick={event => event.stopPropagation()}
+                                  className="h-8 w-8 rounded-lg text-muted hover:text-ink data-[state=open]:bg-surface-3 data-[state=open]:text-ink"
+                                >
+                                  <MoreHorizontal className="size-3.5" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent
+                                align="end"
+                                onClick={event => event.stopPropagation()}
+                              >
+                                <DropdownMenuLabel>Move to…</DropdownMenuLabel>
+                                {COLUMNS.map(colOption => {
+                                  const isCurrent = task.column === colOption.key
+                                  return (
+                                    <DropdownMenuItem
+                                      key={colOption.key}
+                                      disabled={isCurrent}
+                                      onSelect={() => {
+                                        if (!isCurrent) moveTaskColumn(task.id, colOption.key)
+                                      }}
+                                    >
+                                      <span className="flex size-3.5 items-center justify-center">
+                                        {isCurrent ? <Check className="size-3.5 text-primary" /> : null}
+                                      </span>
+                                      {colOption.label}
+                                    </DropdownMenuItem>
+                                  )
+                                })}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
                         </div>
                         <p className={cn('text-[12.5px] leading-snug text-ink', task.done && 'line-through opacity-60')}>
                           {task.text}
