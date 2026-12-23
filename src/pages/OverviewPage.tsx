@@ -5,6 +5,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Circle,
+  FileText,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react'
 import NeuronSphere, { type SphereShape } from '@/components/NeuronSphere'
 import { AgentIcon } from '@/components/shared/AgentIcon'
-import { KpiCell, PageHeader, SectionHeader } from '@/components/shared/Page'
+import { EmptyState, KpiCell, PageHeader, SectionHeader } from '@/components/shared/Page'
 import { ApprovalStatusBadge, PresenceBadge } from '@/components/shared/Status'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -255,7 +256,19 @@ export function OverviewPage() {
               }
             />
             <div className="divide-y divide-line border-t border-line">
-              {state.approvals.slice(0, 4).map(apr => (
+              {state.approvals.length === 0 ? (
+                <EmptyState
+                  icon={<FileText />}
+                  title="No drafts in the queue"
+                  description="Capture exact wording in a draft and approve it before anything goes out."
+                  action={
+                    <Button size="sm" variant="outline" onClick={() => openDrawer({ kind: 'approval', mode: 'new' })}>
+                      <Plus className="size-3.5" /> Create draft
+                    </Button>
+                  }
+                />
+              ) : (
+                state.approvals.slice(0, 4).map(apr => (
                 <div
                   key={apr.id}
                   className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-surface-2/50"
@@ -277,7 +290,8 @@ export function OverviewPage() {
                     )}
                   </div>
                 </div>
-              ))}
+              ))
+              )}
             </div>
           </section>
         </div>

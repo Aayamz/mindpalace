@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   Check,
   CheckCircle2,
+  FileText,
   GripVertical,
   Lock,
   MoreHorizontal,
@@ -10,7 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { EntityContextMenu } from '@/components/EntityContextMenu'
-import { PageHeader, SectionHeader } from '@/components/shared/Page'
+import { EmptyState, PageHeader, SectionHeader } from '@/components/shared/Page'
 import { ApprovalStatusBadge, PriorityBadge } from '@/components/shared/Status'
 import { Button } from '@/components/ui/button'
 import {
@@ -66,6 +67,20 @@ export function PipelinePage() {
           title="Exact-Word Approval Inbox"
           note="Click any draft to inspect exact wording, edit, or sign off"
         />
+        {state.approvals.length === 0 ? (
+          <div className="border-t border-line">
+            <EmptyState
+              icon={<FileText />}
+              title="No approval drafts yet"
+              description="Create a draft to capture exact wording, route it to the right channel, and sign off before anything is sent."
+              action={
+                <Button size="sm" onClick={() => openDrawer({ kind: 'approval', mode: 'new' })}>
+                  <Plus className="size-3.5" /> Create draft
+                </Button>
+              }
+            />
+          </div>
+        ) : (
         <div className="grid grid-cols-1 divide-y divide-line border-t border-line md:grid-cols-2 md:divide-x md:divide-y-0">
           {state.approvals.map(apr => (
             <EntityContextMenu key={apr.id} entity={{ kind: 'approval', item: apr }}>
@@ -102,6 +117,7 @@ export function PipelinePage() {
             </EntityContextMenu>
           ))}
         </div>
+        )}
       </section>
 
       {/* 4-column Kanban */}
