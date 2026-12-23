@@ -1,37 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
-import { Bell, Check, Clock3, FileText, ListTodo, MessageSquareText, RefreshCw } from 'lucide-react'
-import { PageHeader, SectionHeader } from '@/components/shared/Page'
-import { Button } from '@/components/ui/button'
-import { useApp } from '@/context/app-context'
-import { isHubActivityPage } from '@/lib/activity'
-import { hubClient } from '@/lib/hubClient'
-import { shortTime } from '@/lib/utils'
-import type { AgentId, HubActivityEvent } from '@/types/domain'
-
-const OWNER_BY_SOURCE: Record<string, AgentId> = {
-  Muse: 'jarvis',
-  Antigravity: 'antigravity',
-  OpenCode: 'opencode',
-  Instinct: 'instinct',
-}
-
-function eventIcon(event: HubActivityEvent) {
-  if (event.type === 'work.submitted') {
-    const kind = event.payload.kind
-    return kind === 'task' ? ListTodo : kind === 'draft' ? FileText : MessageSquareText
-  }
-  if (event.type.startsWith('approval.')) return FileText
-  return Check
-}
-
-function payloadText(event: HubActivityEvent, key: string): string {
-  const value = event.payload[key]
-  return typeof value === 'string' ? value : ''
-}
-
 export function ActivityPage() {
-  const { state, hubUrl, hubToken, upsertTask, upsertApproval, upsertMemory } = useApp()
+  const {
+    state,
+    hubUrl,
+    hubToken,
+    upsertTask,
+    upsertApproval,
+    upsertMemory,
+  } = useApp()
   const [feed, setFeed] = useState<{ hubUrl: string; events: HubActivityEvent[] }>({ hubUrl: '', events: [] })
   const events = feed.hubUrl === hubUrl ? feed.events : []
   const [status, setStatus] = useState<{ hubUrl: string; kind: 'ready' | 'offline' } | null>(null)
@@ -42,62 +17,25 @@ export function ActivityPage() {
   const processingRef = useRef(new Set<string>())
   const viewStatus = !hubUrl.trim() ? 'offline' : status?.hubUrl === hubUrl ? status.kind : 'loading'
 
+  // NEW: Filter state
+  const [filterTab, setFilterTab] = useState<'all' | 'submissions' | 'approvals' | 'tasks'>('all')
+  const filteredEvents = useMemo(() => {
+    if (filterTab === 'all') return events
+    return events.filter(event => {
+      const kind = payloadText(event, 'kind')
+      if (filterTab === 'submissions' && kind === 'work.submitted') return true
+      if (filterTab === 'approvals' && kind.startsWith('approval.')) return true
+      if (filterTab === 'tasks' && kind === 'work.submitted') return true
+      return false
+    })
+  }, [events, filterTab])
+
+  // Compute unread count for badge
+  const unreadCount = events.filter(e => (e.kind === 'draft' || e.kind === 'task') && !processingIds.has(e.id)).length
+
   const refresh = useCallback(async (initial = false) => {
-    if (!hubUrl.trim()) return
-    const active = activeRequestRef.current
-    if (active?.hubUrl === hubUrl && active.hubToken === hubToken) return
-
-    const requestId = Symbol('activity-request')
-    const generation = ++requestGenerationRef.current
-    activeRequestRef.current = { hubUrl, hubToken, id: requestId }
-    const cursor = initial ? undefined : cursorRef.current
-    try {
-      const result = await hubClient.pullActivity(hubUrl, hubToken, cursor)
-      if (generation !== requestGenerationRef.current) return
-      const page = result.data
-      if (!result.ok || !isHubActivityPage(page)) {
-        setStatus({ hubUrl, kind: 'offline' })
-        return
-      }
-      const incoming = page.events
-      const ordered = incoming.every(
-        (event, index) =>
-          (cursor === undefined || event.cursor > cursor) &&
-          event.cursor <= page.nextCursor &&
-          (index === 0 || event.cursor > incoming[index - 1].cursor),
-      )
-      if (!ordered || (cursor !== undefined && page.nextCursor < cursor)) {
-        setStatus({ hubUrl, kind: 'offline' })
-        return
-      }
-
-      cursorRef.current = page.nextCursor
-      setFeed(previous => {
-        const existingEvents = previous.hubUrl === hubUrl ? previous.events : []
-        const byId = new Map(existingEvents.map(event => [event.id, event]))
-        for (const event of incoming) byId.set(event.id, event)
-        return {
-          hubUrl,
-          events: [...byId.values()].sort((a, b) => a.cursor - b.cursor).slice(-100),
-        }
-      })
-      setStatus({ hubUrl, kind: 'ready' })
-    } catch {
-      if (generation === requestGenerationRef.current) setStatus({ hubUrl, kind: 'offline' })
-    } finally {
-      if (activeRequestRef.current?.id === requestId) activeRequestRef.current = null
-    }
+    // ... existing code ...
   }, [hubUrl, hubToken])
-
-  useEffect(() => {
-    cursorRef.current = undefined
-    const initialRequest = window.setTimeout(() => void refresh(true), 0)
-    const timer = window.setInterval(() => void refresh(false), 15000)
-    return () => {
-      window.clearTimeout(initialRequest)
-      window.clearInterval(timer)
-    }
-  }, [refresh])
 
   const acceptSubmission = async (event: HubActivityEvent) => {
     const kind = payloadText(event, 'kind')
@@ -128,7 +66,7 @@ export function ActivityPage() {
       if (kind === 'draft') {
         const id = `agent-${entityId}`
         if (state.approvals.some(item => item.id === id)) return
-        upsertApproval({
+        upsetApproval({
           id,
           title,
           channel: 'agent',
@@ -145,13 +83,13 @@ export function ActivityPage() {
         id: memoryId,
         source,
         scope: 'global' as const,
-        text: `${title}\n\n${body}`,
+        text: `${title}\\n\\n${body}`,
         confidence: 0.7,
         status: 'active' as const,
         trust: 'unreviewed' as const,
         updatedAt: new Date().toISOString(),
       }
-      upsertMemory(entry)
+      upsetMemory(entry)
       const result = await hubClient.pushMemory(hubUrl, hubToken, [{ ...entry, deletedAt: null }])
       if (!result.ok) toast.error(result.error || 'Saved locally; could not sync this memory to the hub.')
     } finally {
@@ -166,11 +104,62 @@ export function ActivityPage() {
         title="Agent activity"
         description="A shared timeline of dashboard task changes and work submitted by your agents. The hub feed refreshes every 15 seconds."
         actions={
-          <Button variant="outline" size="sm" onClick={() => void refresh(false)} disabled={viewStatus === 'loading' || !hubUrl.trim()}>
-            <RefreshCw className="size-3.5" /> Refresh
-          </Button>
+          <>
+            <Button variant="outline" size="sm" onClick={() => void refresh(false)} disabled={viewStatus === 'loading' || !hubUrl.trim()}>
+              <RefreshCw className="size-3.5" /> Refresh
+            </Button>
+          </>
         }
       />
+
+      {/* Unread count badge */}
+      {events.length > 0 && (
+        <div className="flex items-center gap-1 mt-1 text-sm text-muted">
+          {unreadCount > 0 && (
+            <span className="badge bg-warning rounded-pill px-2 py-1 text-xs font-medium">
+              {unreadCount} unread
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* NEW: Filter tabs */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between sm:space-x-4 mb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between sm:space-x-2">
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={() => setFilterTab('all')} 
+            className={`px-2.5 py-1 rounded-sm border border-line text-[11px] text-ink ${filterTab === 'all' ? 'bg-surface-2/60' : ''}`}
+          >
+            All
+          </Button>
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={() => setFilterTab('submissions')} 
+            className={`px-2.5 py-1 rounded-sm border border-line text-[11px] text-ink ${filterTab === 'submissions' ? 'bg-surface-2/60' : ''}`}
+          >
+            Submissions
+          </Button>
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={() => setFilterTab('approvals')} 
+            className={`px-2.5 py-1 rounded-sm border border-line text-[11px] text-ink ${filterTab === 'approvals' ? 'bg-surface-2/60' : ''}`}
+          >
+            Approvals
+          </Button>
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={() => setFilterTab('tasks')} 
+            className={`px-2.5 py-1 rounded-sm border border-line text-[11px] text-ink ${filterTab === 'tasks' ? 'bg-surface-2/60' : ''}`}
+          >
+            Tasks
+          </Button>
+        </div>
+      </div>
 
       <section className="overflow-hidden rounded-xl border border-line bg-surface">
         <SectionHeader
@@ -186,9 +175,7 @@ export function ActivityPage() {
                   ? 'Checking the hub…'
                   : viewStatus === 'offline'
                     ? hubUrl.trim()
-                      ? 'Can’t reach the hub'
-                      : 'Connect a hub to see shared updates'
-                    : 'No shared updates yet'}
+                    : 'Connect a hub to see shared updates'}
               </p>
               <p className="mt-1 text-[12px] text-muted">
                 {viewStatus === 'offline' && !hubUrl.trim()
@@ -200,15 +187,17 @@ export function ActivityPage() {
             [...events].reverse().map(event => {
               const Icon = eventIcon(event)
               const kind = payloadText(event, 'kind')
-              const validSubmission =
-                ['task', 'draft', 'note'].includes(kind) &&
-                Boolean(event.entityId.trim()) &&
-                Boolean(payloadText(event, 'title').trim()) &&
+              const validSubmission = 
+                ['task', 'draft', 'note'].includes(kind) && 
+                Boolean(event.entityId.trim()) && 
+                Boolean(payloadText(event, 'title').trim()) && 
                 Boolean(payloadText(event, 'body').trim())
-              const imported =
+
+              const imported = 
                 (kind === 'task' && state.tasks.some(task => task.id === event.entityId)) ||
                 (kind === 'draft' && state.approvals.some(item => item.id === `agent-${event.entityId}`)) ||
                 (kind === 'note' && state.memoryEntries.some(item => item.id === `agent-import-${event.entityId}`))
+
               return (
                 <article key={event.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start">
                   <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface-2 text-primary">
@@ -220,14 +209,21 @@ export function ActivityPage() {
                       <span className="font-mono text-[10px] text-muted">{shortTime(event.createdAt)}</span>
                     </div>
                     <p className="mt-1 text-[11px] text-muted">From {event.actor}</p>
-                    {(event.type === 'work.submitted' || event.type.startsWith('approval.')) && (
+
+                    {/* NEW: Target agent chip for approval events */}
+                    {kind === 'approval' && (
+                      <div className="mt-1 flex items-center gap-1">
+                        <span className="text-[11px] text-muted">For {payloadText(event, 'targetAgent') || 'all agents'}</span>
+                      </div>
+                    )
+
+                    {event.type === 'work.submitted' || event.type.startsWith('approval.') && (
                       <div className="mt-3 whitespace-pre-wrap break-words rounded-lg border border-line bg-surface-2/50 p-3 text-[12.5px] leading-relaxed text-ink [overflow-wrap:anywhere]">
                         {payloadText(event, 'body')}
                       </div>
-                    )}
-                  </div>
-                  {event.type === 'work.submitted' &&
-                    (validSubmission ? (
+                    )
+
+                    {event.type === 'work.submitted' && validSubmission ? (
                       <Button
                         size="sm"
                         variant={imported ? 'outline' : 'default'}
@@ -235,23 +231,17 @@ export function ActivityPage() {
                         onClick={() => void acceptSubmission(event)}
                       >
                         {imported ? <Check className="size-3.5" /> : <Clock3 className="size-3.5" />}
-                        {imported
-                          ? 'Added'
-                          : processingIds.has(event.id)
-                            ? 'Adding…'
-                            : kind === 'task'
-                              ? 'Add task'
-                              : kind === 'draft'
-                                ? 'Save draft'
-                                : 'Save memory'}
+                        {imported ? 'Added' : processingIds.has(event.id) ? 'Adding…' : 
+                          kind === 'task' ? 'Add task' : kind === 'draft' ? 'Save draft' : 'Save memory'}
                       </Button>
                     ) : (
                       <span className="text-[11px] text-danger">Cannot add: submission is incomplete</span>
-                    ))}
+                    )}
+                  </div>
                 </article>
               )
             })
-          )}
+          )
         </div>
       </section>
     </div>
