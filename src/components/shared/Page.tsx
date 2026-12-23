@@ -14,15 +14,15 @@ export function PageHeader({
   children?: ReactNode
 }) {
   return (
-    <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-start sm:justify-between">
+    <div className="mb-4 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
-        <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.03em] text-ink sm:text-[27px]">
+        <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.03em] text-ink sm:text-[27px]">
           {title}
         </h1>
         <p className="mt-1 max-w-[64ch] text-[12.5px] leading-5 text-muted sm:text-[13px]">{description}</p>
         {children}
       </div>
-      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto">{actions}</div> : null}
     </div>
   )
 }
@@ -39,12 +39,12 @@ export function SectionHeader({
   className?: string
 }) {
   return (
-    <div className={cn('flex items-start justify-between gap-3 px-4 pb-2.5 pt-3.5', className)}>
-      <div className="min-w-0">
+    <div className={cn('flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 pb-2.5 pt-3.5', className)}>
+      <div className="min-w-[140px] flex-1">
         <h2 className="section-title">{title}</h2>
         {note ? <p className="section-note mt-0.5">{note}</p> : null}
       </div>
-      {action}
+      {action ? <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">{action}</div> : null}
     </div>
   )
 }
@@ -85,7 +85,7 @@ export function EmptyState({
   action?: ReactNode
 }) {
   return (
-    <div className="flex min-h-48 flex-col items-center justify-center px-6 py-10 text-center">
+    <div className="flex min-h-40 flex-col items-center justify-center px-5 py-9 text-center sm:min-h-48 sm:px-6 sm:py-10">
       <div className="mb-3 flex size-10 items-center justify-center rounded-full border border-line bg-surface-2 text-muted [&_svg]:size-4.5">
         {icon}
       </div>
@@ -127,18 +127,18 @@ export function KpiCell({
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       className={cn(
-        'spotlight-card bui-enter relative w-full bg-surface p-4 text-left outline-none transition-colors hover:bg-surface-2/50',
+        'spotlight-card bui-enter relative w-full bg-surface p-3.5 text-left outline-none transition-colors hover:bg-surface-2/50 sm:p-4',
         `bui-enter-${Math.min(index + 1, 6)}`,
         onClick && 'cursor-pointer',
       )}
     >
       <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">{label}</p>
-      <p className={cn('mt-2 flex items-baseline gap-0.5 text-[27px] font-semibold leading-none tracking-[-0.045em] tabular', tones[tone])}>
-        {prefix ? <span className="text-[19px] font-medium opacity-80">{prefix}</span> : null}
+      <p className={cn('mt-1.5 flex items-baseline gap-0.5 text-[24px] font-semibold leading-none tracking-[-0.045em] tabular sm:mt-2 sm:text-[27px]', tones[tone])}>
+        {prefix ? <span className="text-[17px] font-medium opacity-80 sm:text-[19px]">{prefix}</span> : null}
         <NumberFlow value={value} respectMotionPreference />
         {suffix ? <span className="text-[14px] font-medium tracking-normal text-muted">{suffix}</span> : null}
       </p>
-      <p className="mt-2 truncate text-[11px] text-muted">{foot}</p>
+      <p className="mt-1.5 line-clamp-2 text-[11px] leading-4 text-muted sm:mt-2 sm:block sm:truncate">{foot}</p>
     </Tag>
   )
 }

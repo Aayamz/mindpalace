@@ -47,7 +47,7 @@ export function PipelinePage() {
   const [overCol, setOverCol] = useState<TaskColumn | null>(null)
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-5">
       <PageHeader
         title="Pipeline & Exact-Word Approvals"
         description="Drag tasks across stages. Tasks linked to an unapproved draft cannot move to Done."
@@ -94,7 +94,7 @@ export function PipelinePage() {
               <div
                 onClick={() => openDrawer({ kind: 'approval', mode: 'detail', id: apr.id })}
                 className={cn(
-                  'flex cursor-pointer flex-col justify-between gap-3 p-4 transition-colors hover:bg-surface-2/60',
+                  'flex cursor-pointer flex-col justify-between gap-3 p-3.5 transition-colors hover:bg-surface-2/60 sm:p-4',
                   apr.status === 'pending' && 'bg-danger-soft/30',
                 )}
               >
@@ -105,7 +105,7 @@ export function PipelinePage() {
                   </div>
                   <p className="line-clamp-3 text-[12px] leading-relaxed text-muted">{apr.draftText}</p>
                 </div>
-                <div className="flex items-center justify-between gap-2 pt-1" onClick={e => e.stopPropagation()}>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1" onClick={e => e.stopPropagation()}>
                   <span className="font-mono text-[10.5px] uppercase text-muted">{apr.channel}</span>
                   <div className="flex items-center gap-1.5">
                     {apr.status === 'pending' && (
@@ -148,7 +148,7 @@ export function PipelinePage() {
                 }
               }}
               className={cn(
-                'flex min-h-[380px] flex-col rounded-xl border bg-surface transition-colors',
+                'flex min-h-0 flex-col rounded-xl border bg-surface transition-colors md:min-h-[380px]',
                 overCol === col.key ? 'border-primary/60 bg-surface-2/50' : 'border-line',
               )}
             >
@@ -203,7 +203,7 @@ export function PipelinePage() {
                                   aria-label={`Move "${task.text}" to another column`}
                                   title="Move to…"
                                   onClick={event => event.stopPropagation()}
-                                  className="h-8 w-8 rounded-lg text-muted hover:text-ink data-[state=open]:bg-surface-3 data-[state=open]:text-ink"
+                                  className="h-10 w-10 touch-manipulation rounded-lg text-muted hover:text-ink data-[state=open]:bg-surface-3 data-[state=open]:text-ink sm:h-8 sm:w-8"
                                 >
                                   <MoreHorizontal className="size-3.5" />
                                 </Button>
@@ -247,7 +247,7 @@ export function PipelinePage() {
                                 event.stopPropagation()
                                 openDrawer({ kind: 'approval', mode: 'detail', id: linkedApr.id })
                               }}
-                              className="inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 text-[10.5px] font-medium text-primary transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                              className="tap-pill touch-manipulation gap-0.5 rounded-md px-2 text-[11px] font-medium text-primary transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 sm:px-1 sm:py-0.5 sm:text-[10.5px]"
                               aria-label={`Open linked draft ${linkedApr.title}`}
                             >
                               View draft <ArrowUpRight className="size-3" />

@@ -65,7 +65,7 @@ export function OverviewPage() {
   const onlineAgents = AGENT_ORDER.filter(id => presence[id] === 'online').length
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <PageHeader
         title="Command Overview"
         description="Sell · Build · Collect — unified memory, exact-word approvals, and live agent state."
@@ -88,7 +88,7 @@ export function OverviewPage() {
         aria-label="Command KPI strip"
         className="overflow-hidden rounded-xl border border-line bg-surface"
       >
-        <div className="flex flex-col gap-2 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2.5 border-b border-line px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:px-4">
           <div>
             <h2 className="section-title">Command KPI strip</h2>
             <p className="section-note">
@@ -100,7 +100,7 @@ export function OverviewPage() {
             onClick={jumpToApprovalsQueue}
             aria-label={`Approvals pending: ${pendingApprovals.length}. Jump to approvals queue.`}
             className={cn(
-              'inline-flex items-center gap-1.5 self-start rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 sm:self-auto',
+              'flex min-h-10 w-full touch-manipulation items-center justify-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 sm:inline-flex sm:min-h-0 sm:w-auto sm:justify-start sm:self-auto sm:px-2.5 sm:py-1 sm:text-[11px]',
               pendingApprovals.length > 0
                 ? 'border-danger/35 bg-danger-soft text-danger hover:border-danger/60'
                 : 'border-line bg-surface-2 text-muted hover:text-ink',
@@ -116,7 +116,7 @@ export function OverviewPage() {
         </div>
 
         {/* Compact agent status cards — click to focus that agent in the Mind Sphere */}
-        <div className="grid grid-cols-1 gap-2.5 border-b border-line p-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 border-b border-line p-2.5 sm:gap-2.5 sm:p-3 xl:grid-cols-4">
           {AGENT_ORDER.map(id => {
             const memories = agentMemoryCount(state.memoryEntries, id)
             const lastSeen = heartbeats[id]
@@ -126,27 +126,33 @@ export function OverviewPage() {
                 type="button"
                 onClick={() => openSphereForAgent(id)}
                 title={`Open ${agentLabel(id)} in the Mind Sphere`}
-                className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-2/45 px-3.5 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-surface-2/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                className="group flex touch-manipulation flex-col gap-1.5 rounded-xl border border-line bg-surface-2/45 p-3 text-left transition-colors hover:border-primary/40 hover:bg-surface-2/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-3.5 sm:py-2.5"
               >
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 sm:gap-2">
                     <AgentIcon id={id} className="text-primary" />
-                    <span className="truncate text-[13px] font-semibold text-ink">{agentLabel(id)}</span>
-                    <PresenceBadge state={presence[id]} />
+                    <span className="truncate text-[12.5px] font-semibold text-ink sm:text-[13px]">{agentLabel(id)}</span>
+                    <span className="hidden sm:inline-flex"><PresenceBadge state={presence[id]} /></span>
                   </div>
-                  <p className="mt-1 truncate font-mono text-[10.5px] text-muted">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 sm:hidden">
+                    <PresenceBadge state={presence[id]} />
+                    <span className="font-mono text-[9.5px] text-muted">
+                      {memories} {memories === 1 ? 'memory' : 'memories'}
+                    </span>
+                  </div>
+                  <p className="mt-1 hidden truncate font-mono text-[10.5px] text-muted sm:block">
                     {memories} {memories === 1 ? 'memory' : 'memories'}
                     {lastSeen ? ` · seen ${formatRelativeTime(lastSeen)}` : ' · no heartbeat yet'}
                   </p>
                 </div>
-                <ArrowRight className="size-4 shrink-0 text-muted/50 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                <ArrowRight className="hidden size-4 shrink-0 text-muted/50 transition-transform group-hover:translate-x-0.5 group-hover:text-primary sm:block" />
               </button>
             )
           })}
         </div>
 
-        {/* KPI tiles */}
-        <div className="grid grid-cols-1 divide-y divide-line sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-5">
+        {/* KPI tiles: 2-up compact grid on phones, 5-up on desktop */}
+        <div className="grid grid-cols-2 gap-px bg-line [&>*:last-child]:col-span-2 lg:grid-cols-5 lg:[&>*:last-child]:col-span-1">
           <KpiCell
             index={0}
             label="Collected"
@@ -190,7 +196,7 @@ export function OverviewPage() {
 
       {/* Bottleneck / Approval Alert */}
       {pendingApprovals.length > 0 && (
-        <div className="beam-card flex flex-col justify-between gap-3 rounded-xl bg-surface p-4 sm:flex-row sm:items-center">
+        <div className="beam-card flex flex-col justify-between gap-3 rounded-xl bg-surface p-3.5 sm:flex-row sm:items-center sm:p-4">
           <div className="flex items-start gap-3">
             <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-danger/30 bg-danger-soft text-danger">
               <AlertTriangle className="size-4" />
@@ -205,7 +211,7 @@ export function OverviewPage() {
               </p>
             </div>
           </div>
-          <Button size="sm" variant="outline" onClick={jumpToApprovalsQueue}>
+          <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={jumpToApprovalsQueue}>
             Open approval queue <ArrowRight className="size-3.5" />
           </Button>
         </div>
@@ -226,7 +232,7 @@ export function OverviewPage() {
                     type="button"
                     onClick={() => setShape(s)}
                     className={cn(
-                      'rounded-full border px-2 py-0.5 font-mono text-[10px] capitalize transition-colors',
+                      'tap-pill touch-manipulation rounded-full border px-3 font-mono text-[10.5px] capitalize transition-colors sm:px-2 sm:py-0.5 sm:text-[10px]',
                       shape === s
                         ? 'border-primary/40 bg-primary-soft text-primary'
                         : 'border-line bg-surface-2 text-muted hover:text-ink',
@@ -242,7 +248,7 @@ export function OverviewPage() {
             }
           />
           <div
-            className="relative h-[360px] w-full border-t border-line"
+            className="relative h-[280px] w-full border-t border-line sm:h-[360px]"
             style={{ background: 'radial-gradient(circle at 50% 45%, #16151c 0%, #09090d 72%)' }}
           >
             <NeuronSphere
@@ -263,8 +269,8 @@ export function OverviewPage() {
 
         {/* Right column: Money + Exact-word Queue */}
         <div className="space-y-4">
-          <section className="rounded-xl border border-line bg-surface p-4">
-            <div className="flex items-center justify-between">
+          <section className="rounded-xl border border-line bg-surface p-3.5 sm:p-4">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Wallet className="size-4 text-primary" />
                 <h2 className="section-title">Revenue Target</h2>
@@ -273,14 +279,14 @@ export function OverviewPage() {
                 Edit
               </Button>
             </div>
-            <div className="mt-3 flex items-baseline gap-2">
-              <span className="text-[28px] font-semibold tracking-tight text-primary tabular">
+            <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="text-[26px] font-semibold tracking-tight text-primary tabular sm:text-[28px]">
                 {inr(state.money.collected)}
               </span>
-              <span className="text-[13px] text-muted">/ {inr(state.money.target)} by {state.money.deadline}</span>
+              <span className="text-[12.5px] text-muted sm:text-[13px]">/ {inr(state.money.target)} by {state.money.deadline}</span>
             </div>
             <Progress value={pct} className="my-3" />
-            <div className="flex items-center justify-between text-[12px] text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[12px] text-muted">
               <span>{state.money.note}</span>
               <span className="font-mono text-ink">
                 Year {inr(state.yearGoal.collected)} / {inr(state.yearGoal.target)}
@@ -314,12 +320,12 @@ export function OverviewPage() {
                 state.approvals.slice(0, 4).map(apr => (
                 <div
                   key={apr.id}
-                  className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-surface-2/50"
+                  className="flex items-center justify-between gap-3 px-3.5 py-3 transition-colors hover:bg-surface-2/50 sm:px-4 sm:py-2.5"
                 >
                   <button
                     type="button"
                     onClick={() => openDrawer({ kind: 'approval', mode: 'detail', id: apr.id })}
-                    className="min-w-0 flex-1 text-left"
+                    className="min-w-0 flex-1 py-0.5 text-left"
                   >
                     <p className="truncate text-[13px] font-medium text-ink">{apr.title}</p>
                     <p className="truncate text-[11.5px] text-muted">{apr.channel} · {apr.draftText}</p>
@@ -357,7 +363,7 @@ export function OverviewPage() {
                 key={m.id}
                 type="button"
                 onClick={() => openDrawer({ kind: 'milestone', mode: 'edit', id: m.id })}
-                className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-2/50"
+                className="flex min-h-12 w-full touch-manipulation items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-surface-2/50 sm:min-h-0 sm:px-4"
               >
                 <CalendarDays className="size-3.5 shrink-0 text-primary" />
                 <span className="w-16 shrink-0 font-mono text-[11.5px] font-semibold text-ink">{m.date}</span>
@@ -380,12 +386,12 @@ export function OverviewPage() {
             {state.goals.slice(0, 6).map(g => (
               <div
                 key={g.id}
-                className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface-2/50"
+                className="flex min-h-11 items-center gap-3 px-3.5 py-3 transition-colors hover:bg-surface-2/50 sm:min-h-0 sm:px-4 sm:py-2.5"
               >
                 <button
                   type="button"
                   onClick={() => toggleGoal(g.id)}
-                  className="shrink-0 text-muted hover:text-primary"
+                  className="flex size-9 shrink-0 touch-manipulation items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-primary sm:size-5"
                   aria-label="Toggle goal"
                 >
                   {g.done ? <CheckCircle2 className="size-4 text-positive" /> : <Circle className="size-4" />}

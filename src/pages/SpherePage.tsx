@@ -96,7 +96,7 @@ export function SpherePage() {
                 type="button"
                 onClick={() => setShape(s)}
                 className={cn(
-                  'rounded-full border px-3 py-1 font-mono text-[11px] capitalize transition-colors',
+                  'tap-pill touch-manipulation rounded-full border px-3 font-mono text-[11px] capitalize transition-colors sm:px-3 sm:py-1',
                   shape === s
                     ? 'border-primary/50 bg-primary-soft text-primary'
                     : 'border-line bg-surface-2 text-muted hover:text-ink',
@@ -116,7 +116,7 @@ export function SpherePage() {
           type="button"
           onClick={() => setSphereAgentFocus(null)}
           className={cn(
-            'rounded-full border px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-wider transition-colors',
+            'tap-pill touch-manipulation rounded-full border px-3 font-mono text-[11px] uppercase tracking-wider transition-colors sm:px-2.5 sm:py-1 sm:text-[10.5px]',
             !sphereAgentFocus
               ? 'border-primary/40 bg-primary-soft text-primary'
               : 'border-line bg-surface text-muted hover:text-ink',
@@ -133,7 +133,7 @@ export function SpherePage() {
               setSphereAgentFocus(sphereAgentFocus === id ? null : id)
             }}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-wider transition-colors',
+              'tap-pill touch-manipulation gap-1.5 rounded-full border px-3 font-mono text-[11px] uppercase tracking-wider transition-colors sm:px-2.5 sm:py-1 sm:text-[10.5px]',
               sphereAgentFocus === id
                 ? 'border-primary/40 bg-primary-soft text-primary'
                 : 'border-line bg-surface text-muted hover:text-ink',
@@ -156,7 +156,7 @@ export function SpherePage() {
               if (b.key !== 'all') setSphereAgentFocus(null)
             }}
             className={cn(
-              'rounded-full border px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-wider transition-colors',
+              'tap-pill touch-manipulation rounded-full border px-3 font-mono text-[11px] uppercase tracking-wider transition-colors sm:px-2.5 sm:py-1 sm:text-[10.5px]',
               branchFilter === b.key
                 ? 'border-primary/40 bg-primary-soft text-primary'
                 : 'border-line bg-surface text-muted hover:text-ink',
@@ -170,7 +170,7 @@ export function SpherePage() {
       {/* Stage + Docked Inspector */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div
-          className="relative h-[560px] overflow-hidden rounded-xl border border-line"
+          className="relative h-[360px] overflow-hidden rounded-xl border border-line sm:h-[480px] xl:h-[560px]"
           style={{ background: 'radial-gradient(circle at 50% 45%, #16151c 0%, #09090d 72%)' }}
         >
           <NeuronSphere
@@ -194,13 +194,14 @@ export function SpherePage() {
               {filtered.nodes.length} nodes · {filtered.edges.length} links
             </span>
             <span className="rounded-full border border-line bg-surface/85 px-2.5 py-1 font-mono text-[10.5px] text-muted backdrop-blur">
-              drag to rotate · scroll to zoom · click node
+              <span className="sm:hidden">drag to rotate · tap a node</span>
+              <span className="hidden sm:inline">drag to rotate · scroll to zoom · click node</span>
             </span>
           </div>
         </div>
 
         {/* Docked Inspector */}
-        <aside className="flex max-h-[560px] flex-col overflow-hidden rounded-xl border border-line bg-surface">
+        <aside className="flex max-h-[440px] flex-col overflow-hidden rounded-xl border border-line bg-surface xl:max-h-[560px]">
           <SectionHeader
             title="Selected"
             note={explanation?.eyebrow || 'Click any dot on the map'}
@@ -240,7 +241,7 @@ export function SpherePage() {
                       type="button"
                       onClick={() => selectNode(n.id)}
                       className={cn(
-                        'rounded-full border px-2.5 py-1 text-[11px] transition-colors',
+                        'tap-pill touch-manipulation rounded-full border px-3 text-[11.5px] transition-colors sm:px-2.5 sm:py-1 sm:text-[11px]',
                         n.id === selectedNode.id
                           ? 'border-primary/45 bg-primary-soft text-primary'
                           : 'border-line bg-surface-2 text-muted hover:text-ink',

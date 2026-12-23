@@ -37,7 +37,7 @@ import type {
 } from '@/types/domain'
 
 const selectCls =
-  'h-9 w-full rounded-lg border border-line bg-surface-2 px-3 text-[13px] text-ink outline-none focus:border-primary/60'
+  'h-10 w-full rounded-lg border border-line bg-surface-2 px-3 text-base text-ink outline-none focus:border-primary/60 sm:h-9 sm:text-[13px]'
 
 export function EntityDrawer() {
   const {
@@ -322,7 +322,7 @@ export function EntityDrawer() {
             </div>
           </div>
         ) : drawer.kind === 'task' && drawer.mode === 'detail' && taskItem ? (
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <Button
               variant="ghost"
               size="sm"
@@ -339,7 +339,7 @@ export function EntityDrawer() {
             </Button>
           </div>
         ) : drawer.kind === 'prospect' && drawer.mode === 'detail' && proItem ? (
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <Button
               variant="ghost"
               size="sm"
@@ -356,7 +356,7 @@ export function EntityDrawer() {
             </Button>
           </div>
         ) : (
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             {drawer.kind === 'milestone' && drawer.id ? (
               <Button
                 variant="ghost"
@@ -396,7 +396,7 @@ export function EntityDrawer() {
         )
       }
     >
-      <div className="space-y-4 p-5">
+      <div className="space-y-4 p-4 sm:p-5">
         {/* MEMORY DETAIL */}
         {drawer.kind === 'memory' && drawer.mode === 'detail' && memItem && memExplanation && (
           <div className="space-y-4">
@@ -450,7 +450,7 @@ export function EntityDrawer() {
         {/* MEMORY EDIT / NEW */}
         {drawer.kind === 'memory' && drawer.mode !== 'detail' && (
           <div className="space-y-3.5">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label>Source</Label>
                 <Input value={form.source ?? ''} onChange={e => set('source', e.target.value)} placeholder="Muse / ECC / Antigravity" />
@@ -466,7 +466,7 @@ export function EntityDrawer() {
                 </select>
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="grid gap-1.5">
                 <Label>Status</Label>
                 <select className={selectCls} value={form.status ?? 'active'} onChange={e => set('status', e.target.value)}>
@@ -508,7 +508,7 @@ export function EntityDrawer() {
                 </span>
               )}
             </div>
-            <div className="rounded-xl border border-primary/25 bg-surface-2/70 p-4">
+            <div className="rounded-xl border border-primary/25 bg-surface-2/70 p-3.5 sm:p-4">
               <div className="mb-2 flex items-center justify-between">
                 <span className="font-mono text-[10px] uppercase tracking-wider text-primary">
                   Exact wording lock
@@ -534,7 +534,7 @@ export function EntityDrawer() {
                       key={task.id}
                       type="button"
                       onClick={() => openDrawer({ kind: 'task', mode: 'detail', id: task.id })}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-left text-[12px] text-ink transition-colors hover:border-line-strong hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                      className="flex min-h-10 w-full touch-manipulation items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2.5 text-left text-[12px] text-ink transition-colors hover:border-line-strong hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 sm:min-h-0 sm:px-2.5 sm:py-2"
                     >
                       <span className="truncate">{task.text}</span>
                       <span className="flex shrink-0 items-center gap-1 font-mono text-[10px] uppercase text-muted">
@@ -556,7 +556,7 @@ export function EntityDrawer() {
               <Label>Draft title</Label>
               <Input value={form.title ?? ''} onChange={e => set('title', e.target.value)} placeholder="e.g. Anand Tutorials — Batch 1 cold email" />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label>Channel</Label>
                 <select className={selectCls} value={form.channel ?? 'email'} onChange={e => set('channel', e.target.value)}>
@@ -609,6 +609,7 @@ export function EntityDrawer() {
                   <Button
                     size="sm"
                     variant="outline"
+                    className="w-full sm:w-auto"
                     onClick={() => openDrawer({ kind: 'approval', mode: 'detail', id: linkedApproval.id })}
                   >
                     Open draft <ArrowUpRight className="size-3.5" />

@@ -135,7 +135,7 @@ export function MemoryPage() {
                 type="button"
                 onClick={() => setStatusFilter(st)}
                 className={cn(
-                  'rounded-full border px-2.5 py-1 font-mono text-[10.5px] uppercase transition-colors',
+                  'tap-pill touch-manipulation rounded-full border px-3 font-mono text-[11px] uppercase transition-colors sm:px-2.5 sm:py-1 sm:text-[10.5px]',
                   statusFilter === st
                     ? 'border-line-strong bg-surface-3 text-ink'
                     : 'border-line bg-surface-2 text-muted hover:text-ink',
@@ -156,7 +156,7 @@ export function MemoryPage() {
                 type="button"
                 onClick={() => setScopeFilter(sc)}
                 className={cn(
-                  'rounded-full border px-2.5 py-1 font-mono text-[10.5px] uppercase transition-colors',
+                  'tap-pill touch-manipulation rounded-full border px-3 font-mono text-[11px] uppercase transition-colors sm:px-2.5 sm:py-1 sm:text-[10.5px]',
                   scopeFilter === sc
                     ? 'border-primary/40 bg-primary-soft text-primary'
                     : 'border-line bg-surface-2 text-muted hover:text-ink',
@@ -177,7 +177,7 @@ export function MemoryPage() {
                   type="button"
                   onClick={() => setSourceFilter(src)}
                   className={cn(
-                    'rounded-full border px-2.5 py-1 font-mono text-[10.5px] transition-colors',
+                    'tap-pill touch-manipulation rounded-full border px-3 font-mono text-[11px] transition-colors sm:px-2.5 sm:py-1 sm:text-[10.5px]',
                     sourceFilter === src
                       ? 'border-primary/40 bg-primary-soft text-primary'
                       : 'border-line bg-surface-2 text-muted hover:text-ink',
@@ -211,7 +211,7 @@ export function MemoryPage() {
               <EntityContextMenu key={entry.id} entity={{ kind: 'memory', item: entry }}>
                 <div
                   onClick={() => openDrawer({ kind: 'memory', mode: 'detail', id: entry.id })}
-                  className="group flex cursor-pointer flex-col gap-2 px-4 py-3 transition-colors hover:bg-surface-2/60 sm:flex-row sm:items-center sm:justify-between"
+                  className="group flex cursor-pointer flex-col gap-2 px-3.5 py-3 transition-colors hover:bg-surface-2/60 sm:flex-row sm:items-center sm:justify-between sm:px-4"
                 >
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -233,7 +233,7 @@ export function MemoryPage() {
                   </div>
 
                   <div
-                    className="flex shrink-0 items-center gap-2 sm:pl-4"
+                    className="flex shrink-0 flex-wrap items-center gap-2 sm:pl-4"
                     onClick={e => e.stopPropagation()}
                   >
                     <span className="font-mono text-[10.5px] text-muted">

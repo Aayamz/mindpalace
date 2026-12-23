@@ -57,11 +57,11 @@ function RecordGroup({
             {icon}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[12.5px] font-medium text-ink">{record.title}</span>
+            <span className="block truncate text-[13px] font-medium text-ink sm:text-[12.5px]">{record.title}</span>
             <span className="mt-0.5 block truncate font-mono text-[10px] text-muted">{record.subtitle}</span>
           </span>
           <ArrowUpRight
-            className="ml-auto text-muted opacity-0 transition-opacity group-data-[selected=true]:opacity-100"
+            className="ml-auto hidden text-muted opacity-0 transition-opacity group-data-[selected=true]:opacity-100 sm:block"
             aria-hidden="true"
           />
         </CommandItem>
@@ -173,7 +173,7 @@ export function CommandMenu() {
           <CommandItem onSelect={() => run(exportJson)}><Download /> Export full backup JSON</CommandItem>
         </CommandGroup>
       </CommandList>
-      <div className="flex items-center justify-between gap-3 border-t border-line bg-surface-2/40 px-3.5 py-2">
+      <div className="flex items-center justify-between gap-3 border-t border-line bg-surface-2/40 px-3 py-2.5 sm:px-3.5 sm:py-2">
         <span className="font-mono text-[10px] text-muted">{totalRecords} records indexed</span>
         <span className="hidden items-center gap-2.5 font-mono text-[10px] text-muted sm:flex">
           <span className="inline-flex items-center gap-1"><PaletteKey>↑↓</PaletteKey> navigate</span>

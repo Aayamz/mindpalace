@@ -50,7 +50,7 @@ export function TalkPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <PageHeader
         title="Agent Talk & Muse Brief"
         description="Route tasks to Antigravity, Instinct, and OpenCode via Cloud Hub, or copy a live brief for Muse."
@@ -62,7 +62,7 @@ export function TalkPage() {
       />
 
       {/* Agent Selector */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
         {state.agents.map(a => {
           const isSelected = activeAgent === a.id
           return (
@@ -71,15 +71,15 @@ export function TalkPage() {
               type="button"
               onClick={() => setActiveAgent(a.id)}
               className={cn(
-                'flex items-start justify-between gap-3 rounded-xl border p-4 text-left transition-colors',
+                'flex touch-manipulation items-start justify-between gap-3 rounded-xl border p-3.5 text-left transition-colors sm:p-4',
                 isSelected
                   ? 'border-primary/50 bg-surface-2'
                   : 'border-line bg-surface hover:border-line-strong hover:bg-surface-2/50',
               )}
             >
-              <div className="flex items-start gap-3">
+              <div className="flex min-w-0 items-start gap-3">
                 <Avatar name={a.name} />
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-[13.5px] font-semibold text-ink">
                     <AgentIcon id={a.id} className="text-primary" />
                     {a.name}
@@ -87,7 +87,7 @@ export function TalkPage() {
                   <p className="mt-0.5 text-[12px] text-muted">{a.role}</p>
                 </div>
               </div>
-              <PresenceBadge state={presence[a.id]} />
+              <span className="shrink-0"><PresenceBadge state={presence[a.id]} /></span>
             </button>
           )
         })}
@@ -95,7 +95,7 @@ export function TalkPage() {
 
       {/* Muse mode notice */}
       {activeAgent === 'jarvis' && (
-        <div className="flex flex-col justify-between gap-3 rounded-xl border border-primary/30 bg-primary-soft/60 p-4 sm:flex-row sm:items-center">
+        <div className="flex flex-col justify-between gap-3 rounded-xl border border-primary/30 bg-primary-soft/60 p-3.5 sm:flex-row sm:items-center sm:p-4">
           <div>
             <p className="text-[13px] font-semibold text-ink">
               Muse mode: {museAdapter.mode === 'webhook' ? 'Webhook connected' : 'Copy-packet + paste reply'}
@@ -106,15 +106,15 @@ export function TalkPage() {
                 : 'Muse has no public webhook configured yet. Copy the live brief below, paste into Muse chat, and paste any reply back into the thread.'}
             </p>
           </div>
-          <Button size="sm" variant="outline" onClick={handleCopyMuseBrief}>
+          <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={handleCopyMuseBrief}>
             <Copy className="size-3.5" /> Copy Brief for Muse
           </Button>
         </div>
       )}
 
       {/* Composer */}
-      <section className="rounded-xl border border-line bg-surface p-4">
-        <div className="mb-3 flex items-center justify-between">
+      <section className="rounded-xl border border-line bg-surface p-3.5 sm:p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <MessageSquare className="size-4 text-primary" />
             <h2 className="section-title">Compose to {agentLabel(activeAgent)}</h2>
@@ -169,7 +169,7 @@ export function TalkPage() {
             </div>
           ) : (
             agentMessages.map(m => (
-              <div key={m.id} className="space-y-2.5 p-4">
+              <div key={m.id} className="space-y-2.5 p-3.5 sm:p-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="rounded-full border border-line bg-surface-2 px-2 py-0.5 font-mono text-[10px] uppercase text-ink">
@@ -196,16 +196,17 @@ export function TalkPage() {
                     {m.reply}
                   </div>
                 ) : activeAgent === 'jarvis' ? (
-                  <div className="flex gap-2 pt-1">
+                  <div className="flex flex-col gap-2 pt-1 sm:flex-row">
                     <input
                       value={replyDrafts[m.id] ?? ''}
                       onChange={e => setReplyDrafts(d => ({ ...d, [m.id]: e.target.value }))}
                       placeholder="Paste Muse reply here…"
-                      className="h-8 flex-1 rounded-lg border border-line bg-surface-2 px-3 text-[12px] text-ink outline-none focus:border-primary/50"
+                      className="h-10 flex-1 rounded-lg border border-line bg-surface-2 px-3 text-base text-ink outline-none focus:border-primary/50 sm:h-8 sm:text-[12px]"
                     />
                     <Button
                       size="sm"
                       variant="outline"
+                      className="w-full sm:w-auto"
                       onClick={() => {
                         const r = replyDrafts[m.id] || ''
                         if (!r.trim()) return

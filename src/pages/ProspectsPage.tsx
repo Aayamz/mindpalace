@@ -49,7 +49,7 @@ export function ProspectsPage() {
               type="button"
               onClick={() => setOfferFilter(o)}
               className={cn(
-                'rounded-full border px-2.5 py-1 font-mono text-[10.5px] uppercase transition-colors',
+                'tap-pill touch-manipulation rounded-full border px-3 font-mono text-[11px] uppercase transition-colors sm:px-2.5 sm:py-1 sm:text-[10.5px]',
                 offerFilter === o
                   ? 'border-primary/40 bg-primary-soft text-primary'
                   : 'border-line bg-surface-2 text-muted hover:text-ink',
@@ -74,7 +74,7 @@ export function ProspectsPage() {
               <EntityContextMenu key={p.id} entity={{ kind: 'prospect', item: p }}>
                 <div
                   onClick={() => openDrawer({ kind: 'prospect', mode: 'detail', id: p.id })}
-                  className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-surface-2/60"
+                  className="flex min-h-14 cursor-pointer touch-manipulation items-center justify-between gap-3 px-3.5 py-3 transition-colors hover:bg-surface-2/60 sm:min-h-0 sm:gap-4 sm:px-4"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">

@@ -234,7 +234,7 @@ export function ActivityPage() {
         : `${visibleEvents.length} of ${events.length} updates · ${activeFilterLabel}`
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <PageHeader
         title="Agent activity"
         description="A shared timeline of dashboard task changes and work submitted by your agents. The hub feed refreshes every 15 seconds."
@@ -277,7 +277,7 @@ export function ActivityPage() {
                 onClick={() => selectTab(item.id)}
                 onKeyDown={event => onTabKeyDown(event, index)}
                 className={cn(
-                  'h-7 rounded-full px-2.5 text-[11px] focus-visible:ring-2 focus-visible:ring-primary/60',
+                  'tap-pill h-7 rounded-full px-3 text-[11px] focus-visible:ring-2 focus-visible:ring-primary/60 sm:px-2.5',
                   active ? 'border-primary/40 bg-surface-2 text-ink' : 'text-muted hover:text-ink',
                 )}
               >
@@ -303,7 +303,7 @@ export function ActivityPage() {
         </div>
       </div>
 
-      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10.5px] text-muted">
+      <p className="hidden flex-wrap items-center gap-x-1.5 gap-y-1 text-[10.5px] text-muted sm:flex">
         <span><kbd className={KBD_CLASS}>1</kbd>–<kbd className={KBD_CLASS}>4</kbd> filters</span>
         <span aria-hidden="true">·</span>
         <span><kbd className={KBD_CLASS}>←</kbd>/<kbd className={KBD_CLASS}>→</kbd> move between tabs</span>
@@ -366,7 +366,7 @@ export function ActivityPage() {
               const validSubmission = isCompleteSubmission(event)
               const importedSubmission = isImportedSubmission(event, imported)
               return (
-                <article key={event.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start">
+                <article key={event.id} className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-start sm:p-4">
                   <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface-2 text-primary">
                     <Icon className="size-4" aria-hidden="true" />
                   </div>

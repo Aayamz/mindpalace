@@ -31,7 +31,7 @@ export function ContextMenuItem({
   return (
     <ContextMenuPrimitive.Item
       className={cn(
-        'flex cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
+        'flex min-h-10 cursor-pointer touch-manipulation select-none items-center gap-2 rounded-lg px-3 py-2.5 text-[13px] outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-40 sm:min-h-0 sm:px-2.5 sm:py-1.5 sm:text-[12.5px]',
         destructive
           ? 'text-danger focus:bg-danger-soft focus:text-danger'
           : 'text-ink/90 focus:bg-surface-3 focus:text-ink',

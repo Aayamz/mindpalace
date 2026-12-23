@@ -93,7 +93,7 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
               onNavigate?.()
             }}
             className={cn(
-              'relative z-10 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors',
+              'relative z-10 flex min-h-11 w-full touch-manipulation items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13.5px] font-medium transition-colors lg:min-h-0 lg:py-2 lg:text-[13px]',
               active ? 'bg-surface-2 text-ink shadow-[inset_2px_0_0_var(--primary)]' : 'text-muted hover:text-ink',
             )}
           >
@@ -128,7 +128,7 @@ function SidebarAgents() {
               type="button"
               onClick={() => openSphereForAgent(id)}
               title={`Open ${agentLabel(id)} in the Mind Sphere`}
-              className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-ink transition-colors hover:bg-surface-2"
+              className="flex min-h-10 w-full touch-manipulation items-center justify-between gap-2 rounded-lg px-2 py-2 text-left text-[12.5px] text-ink transition-colors hover:bg-surface-2 lg:min-h-0 lg:py-1.5 lg:text-[12px]"
             >
               <span className="truncate">{agentLabel(id)}</span>
               <PresenceBadge state={presence[id]} />
@@ -177,12 +177,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-[var(--z-sticky)] flex h-14 items-center gap-3 border-b border-line bg-bg/90 px-4 backdrop-blur-md lg:px-6">
+        <header className="sticky top-0 z-[var(--z-sticky)] flex h-14 items-center gap-2 border-b border-line bg-bg/90 px-3 backdrop-blur-md sm:gap-3 sm:px-4 lg:px-6">
           <button
             type="button"
             aria-label="Open navigation"
+            aria-haspopup="dialog"
+            aria-expanded={mobileOpen}
             onClick={() => setMobileOpen(true)}
-            className="flex size-8 items-center justify-center rounded-lg border border-line bg-surface text-muted lg:hidden"
+            className="flex size-10 shrink-0 touch-manipulation items-center justify-center rounded-lg border border-line bg-surface text-muted transition-colors hover:border-line-strong hover:text-ink lg:hidden"
           >
             <Menu className="size-4" />
           </button>
@@ -196,39 +198,47 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Fragment>
             ))}
           </div>
-          <span className="font-mono text-[10px] uppercase tracking-[0.09em] text-muted lg:hidden">
+          <span className="min-w-0 truncate font-mono text-[10px] uppercase tracking-[0.09em] text-muted lg:hidden">
             {onlineCount}/4 agents online
           </span>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => void syncMemory()}
               disabled={syncStatus.kind === 'syncing'}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-[12px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface-2 disabled:opacity-50"
+              aria-label={syncStatus.kind === 'syncing' ? 'Syncing memory' : 'Sync memory'}
+              title="Sync memory"
+              className="inline-flex h-10 w-10 touch-manipulation items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-0 text-[12px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface-2 disabled:opacity-50 sm:h-8 sm:w-auto sm:px-2.5"
             >
-              <RefreshCw className={cn('size-3.5 text-primary', syncStatus.kind === 'syncing' && 'animate-spin')} />
+              <RefreshCw className={cn('size-4 text-primary sm:size-3.5', syncStatus.kind === 'syncing' && 'animate-spin')} />
               <span className="hidden sm:inline">{syncStatus.kind === 'syncing' ? 'Syncing…' : 'Sync'}</span>
             </button>
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
-              className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-[12px] text-muted transition-colors hover:border-line-strong hover:text-ink"
+              aria-label="Search records and actions"
+              title="Search records and actions"
+              className="inline-flex h-10 w-10 touch-manipulation items-center justify-center gap-2 rounded-lg border border-line bg-surface px-0 text-[12px] text-muted transition-colors hover:border-line-strong hover:text-ink sm:h-8 sm:w-auto sm:px-2.5"
             >
-              <Command className="size-3.5" />
+              <Command className="size-4 sm:size-3.5" />
               <span className="hidden sm:inline">Search</span>
-              <kbd className="rounded border border-line bg-surface-2 px-1 py-0.5 font-mono text-[10px] text-muted">⌘K</kbd>
+              <kbd className="hidden rounded border border-line bg-surface-2 px-1 py-0.5 font-mono text-[10px] text-muted sm:inline">⌘K</kbd>
             </button>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 lg:px-6 lg:py-6">{children}</main>
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-4 sm:px-4 lg:px-6 lg:pb-6 lg:pt-6">{children}</main>
       </div>
 
       <DrawerPrimitive.Root open={mobileOpen} onOpenChange={setMobileOpen} direction="left">
         <DrawerPrimitive.Portal>
           <DrawerPrimitive.Overlay className="dialog-overlay fixed inset-0 z-[var(--z-backdrop)] bg-black/60 backdrop-blur-[2px]" />
-          <DrawerPrimitive.Content className="fixed inset-y-0 left-0 z-[var(--z-modal)] flex w-[264px] flex-col border-r border-line bg-sidebar p-4 shadow-popover">
+          <DrawerPrimitive.Content className="fixed inset-y-0 left-0 z-[var(--z-modal)] flex w-[min(280px,85vw)] flex-col overflow-y-auto border-r border-line bg-sidebar p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-popover focus:outline-none">
+            <DrawerPrimitive.Title className="sr-only">Navigation</DrawerPrimitive.Title>
+            <DrawerPrimitive.Description className="sr-only">
+              Primary navigation and agent shortcuts
+            </DrawerPrimitive.Description>
             <div className="mb-5 border-b border-line pb-4">
               <Brand />
             </div>

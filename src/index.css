@@ -99,6 +99,8 @@
     background: var(--bg);
     color-scheme: dark;
     scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
   body {
     margin: 0;
@@ -113,10 +115,14 @@
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
   }
   button, input, textarea, select {
     font: inherit;
     letter-spacing: inherit;
+  }
+  button, a, [role="button"], [role="tab"] {
+    touch-action: manipulation;
   }
   button { cursor: pointer; }
   button:disabled { cursor: default; }
@@ -214,6 +220,16 @@
   .subtle-scrollbar::-webkit-scrollbar-track { background: transparent; }
   .subtle-scrollbar::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 9999px; }
   .subtle-scrollbar { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  /* Filter chips get a comfortable touch height on phones and collapse on sm+ */
+  .tap-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.25rem;
+  }
+  @media (min-width: 640px) {
+    .tap-pill { min-height: 0; }
+  }
   [cmdk-group-heading] {
     padding: 0.65rem 0.625rem 0.3rem;
     font-size: 10px;
