@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  ArrowUpRight,
   Check,
   CheckCircle2,
   FileText,
@@ -22,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useApp } from '@/context/app-context'
+import { isTaskLockedByApproval, linkedApprovalForTask } from '@/lib/pipeline'
 import { cn } from '@/lib/utils'
 import type { TaskColumn } from '@/types/domain'
 
@@ -157,10 +159,8 @@ export function PipelinePage() {
 
               <div className="flex-1 space-y-2 p-2.5">
                 {items.map(task => {
-                  const linkedApr = task.approvalId
-                    ? state.approvals.find(a => a.id === task.approvalId)
-                    : undefined
-                  const isLocked = Boolean(linkedApr && linkedApr.status === 'pending')
+                  const linkedApr = linkedApprovalForTask(task, state.approvals)
+                  const isLocked = isTaskLockedByApproval(linkedApr)
 
                   return (
                     <EntityContextMenu key={task.id} entity={{ kind: 'task', item: task }}>
@@ -232,6 +232,23 @@ export function PipelinePage() {
                         <p className={cn('text-[12.5px] leading-snug text-ink', task.done && 'line-through opacity-60')}>
                           {task.text}
                         </p>
+                        {linkedApr && (
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[9.5px] uppercase tracking-wider text-muted">Draft</span>
+                            <ApprovalStatusBadge status={linkedApr.status} />
+                            <button
+                              type="button"
+                              onClick={event => {
+                                event.stopPropagation()
+                                openDrawer({ kind: 'approval', mode: 'detail', id: linkedApr.id })
+                              }}
+                              className="inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 text-[10.5px] font-medium text-primary transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                              aria-label={`Open linked draft ${linkedApr.title}`}
+                            >
+                              View draft <ArrowUpRight className="size-3" />
+                            </button>
+                          </div>
+                        )}
                         <div className="mt-2.5 flex items-center justify-between font-mono text-[10px] text-muted">
                           <span>{task.when}</span>
                           <span>{task.owner}</span>

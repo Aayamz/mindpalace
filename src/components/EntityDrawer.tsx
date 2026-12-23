@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  ArrowUpRight,
   CheckCircle2,
   Copy,
   Edit3,
@@ -24,6 +25,7 @@ import {
 import { useApp } from '@/context/app-context'
 import { explainMemory } from '@/lib/explain'
 import { isMixedContentBlocked } from '@/lib/hubClient'
+import { isTaskLockedByApproval, linkedApprovalForTask, linkedTasksForApproval } from '@/lib/pipeline'
 import { copyText, formatRelativeTime, inr } from '@/lib/utils'
 import type {
   AgentId,
@@ -134,6 +136,9 @@ export function EntityDrawer() {
   const memExplanation = memItem ? explainMemory(memItem) : null
   const aprItem = drawer.kind === 'approval' && drawer.id ? state.approvals.find(x => x.id === drawer.id) : undefined
   const taskItem = drawer.kind === 'task' && drawer.id ? state.tasks.find(x => x.id === drawer.id) : undefined
+  const linkedApproval = taskItem ? linkedApprovalForTask(taskItem, state.approvals) : undefined
+  const linkedApprovalLocked = isTaskLockedByApproval(linkedApproval)
+  const linkedTasks = aprItem ? linkedTasksForApproval(aprItem.id, state.tasks) : []
   const proItem = drawer.kind === 'prospect' && drawer.id ? state.prospects.find(x => x.id === drawer.id) : undefined
 
   const getTitle = () => {
@@ -516,6 +521,31 @@ export function EntityDrawer() {
                 {aprItem.draftText}
               </pre>
             </div>
+            <div className="rounded-xl border border-line bg-surface-2/50 p-3">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-muted">
+                Linked tasks · {linkedTasks.length}
+              </p>
+              {linkedTasks.length === 0 ? (
+                <p className="mt-1.5 text-[12px] text-muted">No tasks are linked to this draft yet.</p>
+              ) : (
+                <div className="mt-2 space-y-1.5">
+                  {linkedTasks.map(task => (
+                    <button
+                      key={task.id}
+                      type="button"
+                      onClick={() => openDrawer({ kind: 'task', mode: 'detail', id: task.id })}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-left text-[12px] text-ink transition-colors hover:border-line-strong hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                    >
+                      <span className="truncate">{task.text}</span>
+                      <span className="flex shrink-0 items-center gap-1 font-mono text-[10px] uppercase text-muted">
+                        {task.column}
+                        <ArrowUpRight className="size-3" />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -561,6 +591,35 @@ export function EntityDrawer() {
             <div className="rounded-xl border border-line bg-surface-2/60 p-4 text-[13.5px] leading-relaxed text-ink">
               {taskItem.text}
             </div>
+            {linkedApproval ? (
+              <div className="rounded-xl border border-line bg-surface-2/50 p-3">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-muted">
+                  Linked approval draft
+                </p>
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[12.5px] font-medium text-ink">{linkedApproval.title}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <ApprovalStatusBadge status={linkedApproval.status} />
+                      {linkedApprovalLocked && (
+                        <span className="text-[10.5px] text-danger">Done is locked until approved</span>
+                      )}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openDrawer({ kind: 'approval', mode: 'detail', id: linkedApproval.id })}
+                  >
+                    Open draft <ArrowUpRight className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
+            ) : taskItem.approvalId ? (
+              <p className="rounded-xl border border-line bg-surface-2/50 p-3 text-[12px] text-muted">
+                This task points to a draft that no longer exists.
+              </p>
+            ) : null}
           </div>
         )}
 
@@ -605,6 +664,21 @@ export function EntityDrawer() {
                   <option value="instinct">Instinct</option>
                 </select>
               </div>
+            </div>
+            <div className="grid gap-1.5">
+              <Label>Linked approval draft (optional)</Label>
+              <select
+                className={selectCls}
+                value={form.approvalId ?? ''}
+                onChange={e => set('approvalId', e.target.value)}
+              >
+                <option value="">None</option>
+                {state.approvals.map(apr => (
+                  <option key={apr.id} value={apr.id}>
+                    {apr.title} · {apr.status}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
         )}
