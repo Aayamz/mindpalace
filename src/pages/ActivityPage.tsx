@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import { Bell, Check, Clock3, FileText, ListTodo, MessageSquareText, RefreshCw } from 'lucide-react'
 import { PageHeader, SectionHeader } from '@/components/shared/Page'
@@ -7,11 +7,13 @@ import { useApp } from '@/context/app-context'
 import { isHubActivityPage } from '@/lib/activity'
 import {
   ACTIVITY_FILTERS,
+  activityFilterForShortcut,
   countUnreadSubmissions,
   filterActivityEvents,
   isCompleteSubmission,
   isImportedSubmission,
   payloadText,
+  tabIndexForKey,
   type ActivityFilter,
 } from '@/lib/activityFeed'
 import { hubClient } from '@/lib/hubClient'
@@ -26,6 +28,8 @@ const OWNER_BY_SOURCE: Record<string, AgentId> = {
 }
 
 const EMPTY_EVENTS: HubActivityEvent[] = []
+
+const KBD_CLASS = 'rounded border border-line bg-surface-2 px-1 py-0.5 font-mono text-[10px] leading-none text-muted'
 
 function eventIcon(event: HubActivityEvent) {
   if (event.type === 'work.submitted') {
@@ -47,6 +51,7 @@ export function ActivityPage() {
   const requestGenerationRef = useRef(0)
   const activeRequestRef = useRef<{ hubUrl: string; hubToken: string; id: symbol } | null>(null)
   const processingRef = useRef(new Set<string>())
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
   const viewStatus = !hubUrl.trim() ? 'offline' : status?.hubUrl === hubUrl ? status.kind : 'loading'
 
   const imported = useMemo(
@@ -118,6 +123,47 @@ export function ActivityPage() {
       window.clearInterval(timer)
     }
   }, [refresh])
+
+  // Page-level keyboard shortcuts: 1–4 switch filters, R refreshes the hub feed.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+      const target = event.target as HTMLElement | null
+      if (
+        target &&
+        (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      ) {
+        return
+      }
+      const shortcutFilter = activityFilterForShortcut(event.key)
+      if (shortcutFilter) {
+        event.preventDefault()
+        setFilter(shortcutFilter)
+        return
+      }
+      if (event.key.toLowerCase() === 'r' && viewStatus !== 'loading' && hubUrl.trim()) {
+        event.preventDefault()
+        void refresh(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [hubUrl, refresh, viewStatus])
+
+  const selectTab = (nextFilter: ActivityFilter, focusTab = false) => {
+    setFilter(nextFilter)
+    if (focusTab) {
+      const index = ACTIVITY_FILTERS.findIndex(item => item.id === nextFilter)
+      tabRefs.current[index]?.focus()
+    }
+  }
+
+  const onTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    const nextIndex = tabIndexForKey(event.key, index, ACTIVITY_FILTERS.length)
+    if (nextIndex < 0) return
+    event.preventDefault()
+    selectTab(ACTIVITY_FILTERS[nextIndex].id, true)
+  }
 
   const acceptSubmission = async (event: HubActivityEvent) => {
     const kind = payloadText(event, 'kind')
@@ -193,26 +239,45 @@ export function ActivityPage() {
         title="Agent activity"
         description="A shared timeline of dashboard task changes and work submitted by your agents. The hub feed refreshes every 15 seconds."
         actions={
-          <Button variant="outline" size="sm" onClick={() => void refresh(false)} disabled={viewStatus === 'loading' || !hubUrl.trim()}>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-keyshortcuts="R"
+            onClick={() => void refresh(false)}
+            disabled={viewStatus === 'loading' || !hubUrl.trim()}
+          >
             <RefreshCw className="size-3.5" /> Refresh
           </Button>
         }
       />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <fieldset className="m-0 flex flex-wrap items-center gap-1.5 border-0 p-0">
-          <legend className="sr-only">Filter activity feed</legend>
-          {ACTIVITY_FILTERS.map(item => {
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="tablist"
+          aria-label="Activity filters"
+          aria-orientation="horizontal"
+        >
+          {ACTIVITY_FILTERS.map((item, index) => {
             const active = filter === item.id
             return (
               <Button
                 key={item.id}
+                ref={node => {
+                  tabRefs.current[index] = node
+                }}
+                role="tab"
+                id={`activity-tab-${item.id}`}
+                aria-selected={active}
+                aria-controls={`activity-panel-${item.id}`}
+                tabIndex={active ? 0 : -1}
+                aria-keyshortcuts={String(index + 1)}
                 variant="outline"
                 size="sm"
-                aria-pressed={active}
-                onClick={() => setFilter(item.id)}
+                onClick={() => selectTab(item.id)}
+                onKeyDown={event => onTabKeyDown(event, index)}
                 className={cn(
-                  'h-7 rounded-full px-2.5 text-[11px]',
+                  'h-7 rounded-full px-2.5 text-[11px] focus-visible:ring-2 focus-visible:ring-primary/60',
                   active ? 'border-primary/40 bg-surface-2 text-ink' : 'text-muted hover:text-ink',
                 )}
               >
@@ -220,7 +285,7 @@ export function ActivityPage() {
               </Button>
             )
           })}
-        </fieldset>
+        </div>
         <div className="flex min-h-7 items-center gap-2 text-[11px] text-muted">
           {unreadCount > 0 ? (
             <span
@@ -238,7 +303,27 @@ export function ActivityPage() {
         </div>
       </div>
 
-      <section className="overflow-hidden rounded-xl border border-line bg-surface">
+      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10.5px] text-muted">
+        <span><kbd className={KBD_CLASS}>1</kbd>–<kbd className={KBD_CLASS}>4</kbd> filters</span>
+        <span aria-hidden="true">·</span>
+        <span><kbd className={KBD_CLASS}>←</kbd>/<kbd className={KBD_CLASS}>→</kbd> move between tabs</span>
+        <span aria-hidden="true">·</span>
+        <span><kbd className={KBD_CLASS}>R</kbd> refresh</span>
+      </p>
+
+      <output className="sr-only" aria-live="polite">
+        {viewStatus === 'offline'
+          ? 'Hub unavailable. Updates will appear when it reconnects.'
+          : `Showing ${visibleEvents.length} ${activeFilterLabel.toLowerCase()} updates. ${unreadCount} unread submissions.`}
+      </output>
+
+      <section
+        role="tabpanel"
+        id={`activity-panel-${filter}`}
+        aria-labelledby={`activity-tab-${filter}`}
+        tabIndex={0}
+        className="overflow-hidden rounded-xl border border-line bg-surface outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      >
         <SectionHeader
           title="Shared feed"
           note={feedNote}

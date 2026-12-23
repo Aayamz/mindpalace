@@ -52,6 +52,22 @@ export function isImportedSubmission(event: HubActivityEvent, imported: Imported
   return false
 }
 
+export function activityFilterForShortcut(key: string): ActivityFilter | null {
+  if (!/^[0-9]$/.test(key)) return null
+  const digit = Number(key)
+  if (digit < 1 || digit > ACTIVITY_FILTERS.length) return null
+  return ACTIVITY_FILTERS[digit - 1].id
+}
+
+export function tabIndexForKey(key: string, current: number, count: number): number {
+  if (count <= 0) return -1
+  if (key === 'ArrowRight') return (current + 1) % count
+  if (key === 'ArrowLeft') return (current - 1 + count) % count
+  if (key === 'Home') return 0
+  if (key === 'End') return count - 1
+  return -1
+}
+
 /** Pending drafts/tasks submitted by agents that have not been added to the workspace yet. */
 export function countUnreadSubmissions(
   events: readonly HubActivityEvent[],

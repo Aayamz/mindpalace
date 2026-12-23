@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  activityFilterForShortcut,
   countUnreadSubmissions,
   filterActivityEvents,
   isCompleteSubmission,
   isImportedSubmission,
   payloadText,
+  tabIndexForKey,
   type ImportedSubmissions,
 } from '@/lib/activityFeed'
 import type { HubActivityEvent } from '@/types/domain'
@@ -63,6 +65,29 @@ describe('activity feed filtering', () => {
     const copy = [...events]
     filterActivityEvents(events, 'all')
     expect(events).toEqual(copy)
+  })
+})
+
+describe('activity keyboard helpers', () => {
+  it('maps number shortcuts 1-4 to filters and ignores others', () => {
+    expect(activityFilterForShortcut('1')).toBe('all')
+    expect(activityFilterForShortcut('2')).toBe('submissions')
+    expect(activityFilterForShortcut('3')).toBe('approvals')
+    expect(activityFilterForShortcut('4')).toBe('tasks')
+    expect(activityFilterForShortcut('0')).toBeNull()
+    expect(activityFilterForShortcut('5')).toBeNull()
+    expect(activityFilterForShortcut('r')).toBeNull()
+  })
+
+  it('moves roving tab focus with arrow, Home and End keys', () => {
+    expect(tabIndexForKey('ArrowRight', 0, 4)).toBe(1)
+    expect(tabIndexForKey('ArrowRight', 3, 4)).toBe(0)
+    expect(tabIndexForKey('ArrowLeft', 0, 4)).toBe(3)
+    expect(tabIndexForKey('ArrowLeft', 2, 4)).toBe(1)
+    expect(tabIndexForKey('Home', 2, 4)).toBe(0)
+    expect(tabIndexForKey('End', 1, 4)).toBe(3)
+    expect(tabIndexForKey('Enter', 1, 4)).toBe(-1)
+    expect(tabIndexForKey('ArrowRight', 0, 0)).toBe(-1)
   })
 })
 
